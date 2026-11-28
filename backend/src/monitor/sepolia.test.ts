@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
+import { monitorRetryDelayMs } from "./sepolia.js";
+
 const backendDirectory = fileURLToPath(new URL("../../", import.meta.url));
 
 function runMonitorScenario(
@@ -121,6 +123,15 @@ function runMonitorScenario(
     methodsAfterWait: string[];
   };
 }
+
+test("monitor retry delay uses capped exponential backoff", () => {
+  assert.equal(monitorRetryDelayMs(0), 12_000);
+  assert.equal(monitorRetryDelayMs(1), 12_000);
+  assert.equal(monitorRetryDelayMs(2), 24_000);
+  assert.equal(monitorRetryDelayMs(3), 48_000);
+  assert.equal(monitorRetryDelayMs(4), 60_000);
+  assert.equal(monitorRetryDelayMs(20), 60_000);
+});
 
 test("malformed optional router fails before making an RPC request", () => {
   const result = runMonitorScenario("0xaa36a7", "malformed");
