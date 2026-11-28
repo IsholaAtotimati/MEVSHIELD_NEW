@@ -35,6 +35,7 @@ import {
 import { resolveShieldPhase } from "../lib/shieldReport";
 import { EXPLORER_NAME, explorerTxUrl } from "../lib/explorer";
 import { resolveTradeActionReadiness } from "../lib/tradeActionReadiness";
+import { canApproveInputToken, INPUT_TOKEN_ALLOWANCE_REQUIRED } from "../lib/policyExecutionReadiness";
 
 const SLIPPAGE_PRESETS = [
   { label: "0.1%", bps: 10 },
@@ -86,7 +87,8 @@ export default function TradePage() {
     isBusy:
       policy.isPreviewingRisk ||
       policy.isCreatingPolicy ||
-      execution.isExecuting,
+      execution.isExecuting ||
+      execution.isApprovingToken,
     readOnlyDemo: READ_ONLY_DEMO_MODE,
     demoMode: DEMO_ESTIMATE_MODE,
     canCheckRisk: swapReadiness.canCheckRisk,
@@ -108,6 +110,17 @@ export default function TradePage() {
     ...new Set([...swapReadiness.reasons, ...actionReadiness.primaryReasons]),
   ];
   const executionDiagnostics = actionReadiness.executionReasons;
+  const tokenApprovalRequired =
+    inputAmountBaseUnits !== null &&
+    trade.tokenAllowance.allowance !== null &&
+    trade.tokenAllowance.allowance < inputAmountBaseUnits;
+  const tokenApprovalEnabled =
+    tokenApprovalRequired &&
+    canApproveInputToken(executionDiagnostics) &&
+    !trade.tokenAllowance.isChecking &&
+    !trade.tokenAllowance.error &&
+    !execution.isApprovingToken &&
+    !execution.isExecuting;
 
   async function onPrimaryClick() {
     if (primaryStep === "check") {
@@ -391,17 +404,31 @@ export default function TradePage() {
               <Button
                 variant="ghost"
                 wide
-                disabled={policy.isCreatingPolicy || execution.isExecuting}
+                disabled={policy.isCreatingPolicy || execution.isExecuting || execution.isApprovingToken}
                 onClick={() => void switchWalletToSepolia()}
               >
                 Switch wallet to Sepolia
+              </Button>
+            )}
+          {policy.policy?.registered &&
+            !READ_ONLY_DEMO_MODE &&
+            tokenApprovalRequired && (
+              <Button
+                variant="secondary"
+                wide
+                disabled={!tokenApprovalEnabled}
+                onClick={() => void execution.approveInputToken()}
+              >
+                {execution.isApprovingToken
+                  ? "Approving token..."
+                  : `Approve ${SWAP_TOKENS[inputToken].poolSymbol} for swap`}
               </Button>
             )}
           {policy.policy?.registered && !READ_ONLY_DEMO_MODE && (
             <Button
               variant="primary"
               wide
-              disabled={actionReadiness.executionDisabled}
+              disabled={actionReadiness.executionDisabled || execution.isApprovingToken}
               onClick={() => void execution.executeProtectedSwap()}
             >
               {execution.isExecuting
