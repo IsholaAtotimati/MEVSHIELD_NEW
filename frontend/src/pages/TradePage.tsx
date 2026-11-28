@@ -414,7 +414,7 @@ export default function TradePage() {
             !READ_ONLY_DEMO_MODE &&
             tokenApprovalRequired && (
               <Button
-                variant="secondary"
+                variant="ghost"
                 wide
                 disabled={!tokenApprovalEnabled}
                 onClick={() => void execution.approveInputToken()}
