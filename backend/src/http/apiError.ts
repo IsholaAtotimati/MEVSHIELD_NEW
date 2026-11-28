@@ -24,6 +24,7 @@ export type ApiErrorCode =
   | "invalid_request"
   | "invalid_quote_request"
   | "quote_unavailable"
+  | "rpc_unavailable"
   | "quote_expired_or_mismatched"
   | "invalid_auth"
   | "auth_unavailable"
