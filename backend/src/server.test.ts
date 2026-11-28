@@ -406,6 +406,30 @@ test("GET /health exposes monitor last checked block", async () => {
   assert.equal(monitor.lastCheckedBlock, 42);
 });
 
+test("POST /quote returns 503 when the Sepolia RPC endpoint is not configured", async () => {
+  const previousSepoliaRpcUrl = process.env.SEPOLIA_RPC_URL;
+  const previousRpcUrl = process.env.RPC_URL;
+  delete process.env.SEPOLIA_RPC_URL;
+  delete process.env.RPC_URL;
+
+  try {
+    const response = await requestJson(
+      createApp(baseDeps()),
+      "POST",
+      "/quote",
+      { amountIn: "1000000", zeroForOne: true, slippageBps: 50 },
+    );
+    assert.equal(response.status, 503);
+    assert.equal(response.json.code, "rpc_unavailable");
+    assert.equal(response.headers.get("retry-after"), "3");
+  } finally {
+    if (previousSepoliaRpcUrl === undefined) delete process.env.SEPOLIA_RPC_URL;
+    else process.env.SEPOLIA_RPC_URL = previousSepoliaRpcUrl;
+    if (previousRpcUrl === undefined) delete process.env.RPC_URL;
+    else process.env.RPC_URL = previousRpcUrl;
+  }
+});
+
 test("POST /quote validates the live quote request before any RPC access", async () => {
   const response = await requestJson(
     createApp(baseDeps()),
