@@ -16,6 +16,7 @@ import {
 } from "./risk/poolState.js";
 import {
   ProtectedQuoteError,
+  RpcUnavailableError,
   isCachedQuoteValidForPolicy,
   readProtectedV4Quote,
 } from "./risk/v4Quote.js";
@@ -320,6 +321,20 @@ export function createApp(deps: AppDependencies): Express {
     } catch (error) {
       if (error instanceof SharedStateUnavailableError) {
         return sendApiError(res, 503, "state_unavailable", "A live protected-pool quote is unavailable.");
+      }
+      if (error instanceof RpcUnavailableError) {
+        res.setHeader("Retry-After", "3");
+        logEvent("warn", "live_quote_rpc_unavailable", {
+          requestId: String(res.locals.requestId),
+          errorName: error.name,
+          errorMessage: error.message,
+        });
+        return sendApiError(
+          res,
+          503,
+          "rpc_unavailable",
+          "Sepolia RPC is temporarily unavailable. Please retry shortly.",
+        );
       }
       if (error instanceof ProtectedQuoteError) {
         return sendApiError(
