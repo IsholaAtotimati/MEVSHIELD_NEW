@@ -17,7 +17,7 @@ import {
 } from "../config/swapPool";
 import { parsePolicyResponseBody, parseRiskPreviewBody, apiErrorMessage } from "../lib/apiValidation";
 import { CONTRACTS } from "../lib/contracts";
-import { policyAuthorizationAbi, policyRegistryAbi } from "../lib/abis";
+import { erc20Abi, policyAuthorizationAbi, policyRegistryAbi } from "../lib/abis";
 import { shortAddress } from "../lib/format";
 import {
   calculateMinimumOutput,
