@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getPolicyExecutionIssues } from "./policyExecutionReadiness.ts";
+import { canApproveInputToken, getPolicyExecutionIssues, INPUT_TOKEN_ALLOWANCE_REQUIRED, REGISTERED_POLICY_BOUNDS_UNVERIFIED } from "./policyExecutionReadiness.ts";
 
 const valid = {
   policy: {
@@ -94,4 +94,27 @@ test("registered policy is executable only when expiry, trader, quote, and allow
     allowance: null,
   });
   assert.deepEqual(disconnected, []);
+});
+
+
+test("token approval is enabled only when insufficient allowance is the sole execution blocker", () => {
+  assert.equal(
+    canApproveInputToken([
+      INPUT_TOKEN_ALLOWANCE_REQUIRED,
+      REGISTERED_POLICY_BOUNDS_UNVERIFIED,
+    ]),
+    true,
+  );
+  assert.equal(canApproveInputToken([INPUT_TOKEN_ALLOWANCE_REQUIRED]), true);
+  assert.equal(
+    canApproveInputToken([
+      INPUT_TOKEN_ALLOWANCE_REQUIRED,
+      "Registered policy does not match the fresh quote parameters.",
+    ]),
+    false,
+  );
+  assert.equal(
+    canApproveInputToken([REGISTERED_POLICY_BOUNDS_UNVERIFIED]),
+    false,
+  );
 });
