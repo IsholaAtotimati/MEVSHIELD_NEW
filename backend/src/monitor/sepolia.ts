@@ -344,8 +344,11 @@ export function startSepoliaMonitor(): () => SepoliaMonitorSnapshot {
         const delay = consecutiveFailures === 0
           ? POLL_INTERVAL_MS
           : monitorRetryDelayMs(consecutiveFailures);
-        monitorState.timer = setTimeout(() => void poll(), delay);
-        monitorState.timer.unref();
+        const nextTimer = setTimeout(() => void poll(), delay);
+        nextTimer.unref();
+        if (monitorState) {
+          monitorState.timer = nextTimer;
+        }
       }
     }
   };
