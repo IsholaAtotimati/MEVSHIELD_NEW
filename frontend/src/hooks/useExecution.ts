@@ -108,6 +108,7 @@ export function useExecution(args: UseExecutionArgs) {
 
       if (
         payer.toLowerCase() !== policy.policy.trader.toLowerCase() ||
+        SWAP_POOL_CONFIGURATION.status !== "configured" ||
         policy.policy.poolId.toLowerCase() !== SWAP_POOL_CONFIGURATION.poolId.toLowerCase() ||
         policy.policy.amountSpecified !== (-inputAmountBaseUnits).toString() ||
         policy.policy.zeroForOne !== zeroForOne ||
@@ -162,13 +163,6 @@ export function useExecution(args: UseExecutionArgs) {
         txHash: approvalHash,
         transactionType: "token_approval",
       });
-      await reportTransactionEvent(requestId, "token_approval_submitted", {
-        txHash: approvalHash,
-        amount: inputAmountBaseUnits.toString(),
-        token: inputTokenAddress,
-        spender: CONTRACTS.mevShieldRouter,
-      });
-
       setActionStatus("Waiting for token approval confirmation...");
       const approvalReceipt = await publicClient.waitForTransactionReceipt({
         hash: approvalHash,
@@ -198,7 +192,6 @@ export function useExecution(args: UseExecutionArgs) {
         ...safeError(error),
         transactionType: "token_approval",
       });
-      await reportTransactionEvent(requestId, "token_approval_failed", { error });
       setActionStatus(
         error instanceof Error ? error.message : "Input-token approval failed.",
       );
