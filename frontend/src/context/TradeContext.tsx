@@ -287,6 +287,7 @@ function useTradeState() {
     policy: policyHook.policy,
     policyRequestId: policyHook.policyRequestId,
     loadPolicyById: policyHook.loadPolicyById,
+    refreshAllowance: tokenAllowance.refresh,
     setActionStatus: policyHook.setActionStatus,
   });
 
