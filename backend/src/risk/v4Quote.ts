@@ -200,6 +200,58 @@ export class ProtectedQuoteError extends Error {
   }
 }
 
+export class RpcUnavailableError extends Error {
+  constructor(message = "Sepolia RPC is temporarily unavailable. Please retry shortly.") {
+    super(message);
+    this.name = "RpcUnavailableError";
+  }
+}
+
+const TRANSIENT_RPC_CODES = new Set([
+  "TIMEOUT",
+  "NETWORK_ERROR",
+  "SERVER_ERROR",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+export function isTransientRpcError(error: unknown): boolean {
+  const visited = new Set<unknown>();
+  let current: unknown = error;
+
+  for (let depth = 0; depth < 6 && current && !visited.has(current); depth += 1) {
+    visited.add(current);
+    if (typeof current !== "object") break;
+
+    const candidate = current as {
+      code?: unknown;
+      message?: unknown;
+      cause?: unknown;
+      error?: unknown;
+      info?: unknown;
+    };
+    if (
+      typeof candidate.code === "string" &&
+      TRANSIENT_RPC_CODES.has(candidate.code.toUpperCase())
+    ) {
+      return true;
+    }
+    if (
+      typeof candidate.message === "string" &&
+      /request timeout|timed out|timeout|EAI_AGAIN|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|network error|failed to fetch|could not detect network/i.test(candidate.message)
+    ) {
+      return true;
+    }
+    current = candidate.cause ?? candidate.error ?? candidate.info;
+  }
+
+  return false;
+}
+
 async function readLatestQuoteBlock(
   provider: JsonRpcProvider,
 ): Promise<NonNullable<Awaited<ReturnType<JsonRpcProvider["getBlock"]>>>> {
@@ -212,7 +264,7 @@ async function readLatestQuoteBlock(
       );
     }
   }
-  throw new ProtectedQuoteError("Could not read the quote block timestamp.");
+  throw new RpcUnavailableError("Sepolia RPC did not return the latest block. Please retry shortly.");
 }
 
 export function poolStorageSlots(poolId: string): {
@@ -498,7 +550,7 @@ export async function readProtectedV4Quote(
 ): Promise<ProtectedV4Quote> {
   const rpcUrl = resolveSepoliaRpcUrl(env);
   if (!rpcUrl) {
-    throw new ProtectedQuoteError(
+    throw new RpcUnavailableError(
       "SEPOLIA_RPC_URL or RPC_URL is required for a live protected-pool quote.",
     );
   }
@@ -654,6 +706,9 @@ export async function readProtectedV4Quote(
     }
     if (error instanceof SharedStateUnavailableError) {
       throw error;
+    }
+    if (isTransientRpcError(error)) {
+      throw new RpcUnavailableError();
     }
     const detail =
       error instanceof Error ? error.message.split("\n")[0] : "unknown error";
