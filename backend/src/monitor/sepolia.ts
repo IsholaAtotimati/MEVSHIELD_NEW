@@ -25,6 +25,15 @@ import {
 } from "../config/runtimeConfig.js";
 
 const POLL_INTERVAL_MS = 12_000;
+const MAX_RETRY_INTERVAL_MS = 60_000;
+
+export function monitorRetryDelayMs(failureCount: number): number {
+  const safeFailureCount = Math.max(1, Math.floor(failureCount));
+  return Math.min(
+    POLL_INTERVAL_MS * 2 ** Math.min(safeFailureCount - 1, 10),
+    MAX_RETRY_INTERVAL_MS,
+  );
+}
 
 /**
  * The monitor follows whichever chain the backend is pinned to. On the local
@@ -126,11 +135,12 @@ export function startSepoliaMonitor(): () => SepoliaMonitorSnapshot {
   let hasConnected = false;
   let pollRunning = false;
   let stopped = false;
+  let consecutiveFailures = 0;
 
   const stop = () => {
     stopped = true;
     if (monitorState?.timer) {
-      clearInterval(monitorState.timer);
+      clearTimeout(monitorState.timer);
     }
     void provider.destroy();
   };
@@ -292,6 +302,7 @@ export function startSepoliaMonitor(): () => SepoliaMonitorSnapshot {
           latestBlock,
         });
       }
+      consecutiveFailures = 0;
       updateStatus("connected");
 
       if (latestBlock !== lastScannedBlock) {
@@ -319,6 +330,7 @@ export function startSepoliaMonitor(): () => SepoliaMonitorSnapshot {
       }
     } catch (error) {
       const wasConnected = status === "connected";
+      consecutiveFailures += 1;
       updateStatus("error");
       logEvent("error", "sepolia_monitor_error", {
         ...(wasConnected ? { recoveredConnectionLost: true } : {}),
@@ -328,12 +340,20 @@ export function startSepoliaMonitor(): () => SepoliaMonitorSnapshot {
       });
     } finally {
       pollRunning = false;
+      if (!stopped) {
+        const delay = consecutiveFailures === 0
+          ? POLL_INTERVAL_MS
+          : monitorRetryDelayMs(consecutiveFailures);
+        const nextTimer = setTimeout(() => void poll(), delay);
+        nextTimer.unref();
+        if (monitorState) {
+          monitorState.timer = nextTimer;
+        }
+      }
     }
   };
 
   void poll();
-  monitorState.timer = setInterval(() => void poll(), POLL_INTERVAL_MS);
-  monitorState.timer.unref();
 
   return () => ({
     status,

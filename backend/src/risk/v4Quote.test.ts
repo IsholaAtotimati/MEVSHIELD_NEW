@@ -6,6 +6,7 @@ import {
   decodeV4PoolSnapshot,
   isCachedQuoteValidForPolicy,
   isQuoteCacheEntryValid,
+  isTransientRpcError,
   poolStorageSlots,
   simulateV4ExactInput,
   storeProtectedQuote,
@@ -37,6 +38,19 @@ const EMPTY_TICKS = {
     ];
   },
 };
+
+test("transient RPC errors are distinguished from quote validation failures", () => {
+  assert.equal(isTransientRpcError({ code: "TIMEOUT", message: "request timeout" }), true);
+  assert.equal(
+    isTransientRpcError({
+      message: "provider request failed",
+      cause: { code: "EAI_AGAIN", message: "getaddrinfo EAI_AGAIN sepolia.infura.io" },
+    }),
+    true,
+  );
+  assert.equal(isTransientRpcError(new Error("Insufficient executable liquidity")), false);
+  assert.equal(isTransientRpcError(new Error("Price limit is invalid")), false);
+});
 
 test("quote cache validity requires both cache TTL and advertised expiry", () => {
   const issuedAtMs = 1_000_000;
