@@ -26,14 +26,14 @@ test("policy registration does not require or submit ERC-20 approval", () => {
   const policyRequest = position(policySource, 'fetch(`${BACKEND_URL}/policy`');
   const registration = position(policySource, 'functionName: "registerPolicy"');
   const quoteWindowChecks = [
-    ...policySource.matchAll(/hasSufficientQuoteWindow\\(/g),
+    ...policySource.matchAll(/hasSufficientQuoteWindow\(/g),
   ].map((match) => match.index);
 
   assert.ok(balanceRead < authentication);
   assert.ok(authentication < policyRequest);
   assert.ok(policyRequest < registration);
   assert.ok(quoteWindowChecks.length >= 3);
-  assert.match(policySource, /quoteId: signingQuote\\.quoteId/);
+  assert.ok(policySource.includes("quoteId: signingQuote.quoteId"));
   assert.match(policySource, /signingQuote = refreshedQuote/);
 });
 
@@ -45,7 +45,7 @@ test("token approval is a separate execution-preparation action and never auto-e
   assert.match(approvalSource, /waitForTransactionReceipt/);
   assert.match(approvalSource, /approvalReceipt.status !== "success"/);
   assert.match(approvalSource, /confirmedAllowance/);
-  assert.match(approvalSource, /refreshAllowance\\(\\)/);
+  assert.ok(approvalSource.includes("refreshAllowance()"));
   assert.doesNotMatch(approvalSource, /functionName: "executeSwap"/);
 
   const swapSource = executionSource.slice(executionStart);
