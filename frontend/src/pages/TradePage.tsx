@@ -35,7 +35,7 @@ import {
 import { resolveShieldPhase } from "../lib/shieldReport";
 import { EXPLORER_NAME, explorerTxUrl } from "../lib/explorer";
 import { resolveTradeActionReadiness } from "../lib/tradeActionReadiness";
-import { canApproveInputToken, INPUT_TOKEN_ALLOWANCE_REQUIRED } from "../lib/policyExecutionReadiness";
+import { canApproveInputToken } from "../lib/policyExecutionReadiness";
 
 const SLIPPAGE_PRESETS = [
   { label: "0.1%", bps: 10 },
