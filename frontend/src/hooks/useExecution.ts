@@ -23,6 +23,7 @@ import { appendActivity } from "../lib/activityStorage";
 import { reportTransactionEvent } from "../lib/telemetry";
 import type { ExecutionResponse, PolicyResponse } from "../lib/types";
 import { getWalletClient, publicClient } from "../lib/viem";
+import { canApproveInputToken } from "../lib/policyExecutionReadiness";
 
 type UseExecutionArgs = {
   account: Address | null;
@@ -41,12 +42,163 @@ type UseExecutionArgs = {
   policy: PolicyResponse | null;
   policyRequestId: string;
   loadPolicyById: (id: Hex) => Promise<void>;
+  refreshAllowance: () => Promise<void>;
   setActionStatus: (message: string) => void;
 };
 
 export function useExecution(args: UseExecutionArgs) {
   const [execution, setExecution] = useState<ExecutionResponse | null>(null);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [isApprovingToken, setIsApprovingToken] = useState(false);
+
+  const approveInputToken = useCallback(async () => {
+    const {
+      swapReadiness,
+      policy,
+      inputAmountBaseUnits,
+      inputToken,
+      zeroForOne,
+      setAccount,
+      ensureSepolia,
+      refreshAllowance,
+      setActionStatus,
+      policyRequestId,
+    } = args;
+
+    if (READ_ONLY_DEMO_MODE || SEPOLIA_DEMO_MODE) {
+      setActionStatus("Token approval is disabled in demo mode.");
+      return;
+    }
+    if (!policy?.registered) {
+      setActionStatus("Register a policy before approving the input token.");
+      return;
+    }
+    if (!canApproveInputToken(swapReadiness.executionReasons)) {
+      setActionStatus(
+        swapReadiness.executionReasons[0] ??
+          "The registered policy is not ready for token approval.",
+      );
+      return;
+    }
+    if (
+      inputAmountBaseUnits === null ||
+      inputAmountBaseUnits <= 0n ||
+      zeroForOne === null
+    ) {
+      setActionStatus("Enter a valid amount and supported token pair first.");
+      return;
+    }
+
+    const inputTokenAddress = SWAP_TOKENS[inputToken].address;
+    if (inputTokenAddress === null) {
+      setActionStatus("The selected input token is not configured for this pool.");
+      return;
+    }
+
+    const requestId = policy.requestId || policyRequestId;
+    setIsApprovingToken(true);
+    setActionStatus("Checking token balance and allowance before approval...");
+
+    try {
+      const walletClient = getWalletClient();
+      const [payer] = await walletClient.requestAddresses();
+      if (!payer) throw new Error("Connect your wallet before approving the token.");
+      await ensureSepolia();
+      setAccount(payer);
+
+      if (
+        payer.toLowerCase() !== policy.policy.trader.toLowerCase() ||
+        SWAP_POOL_CONFIGURATION.status !== "configured" ||
+        policy.policy.poolId.toLowerCase() !== SWAP_POOL_CONFIGURATION.poolId.toLowerCase() ||
+        policy.policy.amountSpecified !== (-inputAmountBaseUnits).toString() ||
+        policy.policy.zeroForOne !== zeroForOne ||
+        BigInt(policy.policy.expiry) <= BigInt(Math.floor(Date.now() / 1000)) ||
+        !args.quoteIsFresh ||
+        args.protectedQuote.status !== "available" ||
+        args.protectedQuote.amountInBaseUnits !== inputAmountBaseUnits ||
+        args.protectedQuote.zeroForOne !== zeroForOne ||
+        args.protectedQuote.poolId.toLowerCase() !== policy.policy.poolId.toLowerCase() ||
+        args.protectedQuote.minAmountOutBaseUnits.toString() !== policy.policy.minAmountOut ||
+        args.protectedQuote.sqrtPriceLimitX96 !== policy.policy.sqrtPriceLimitX96
+      ) {
+        throw new Error(
+          "The registered policy no longer matches the connected wallet and fresh quote. Refresh protection and register a new policy.",
+        );
+      }
+
+      const balance = await publicClient.readContract({
+        address: inputTokenAddress,
+        abi: erc20Abi,
+        functionName: "balanceOf",
+        args: [payer],
+      });
+      if (balance < inputAmountBaseUnits) {
+        throw new Error("Insufficient input-token balance for this swap.");
+      }
+
+      const allowance = await publicClient.readContract({
+        address: inputTokenAddress,
+        abi: erc20Abi,
+        functionName: "allowance",
+        args: [payer, CONTRACTS.mevShieldRouter],
+      });
+      if (allowance >= inputAmountBaseUnits) {
+        await refreshAllowance();
+        setActionStatus("Token allowance is already sufficient. You can execute the protected swap.");
+        return;
+      }
+
+      setActionStatus(
+        "Approve the exact input-token amount for the MEVShield Router in your wallet. This transaction costs gas.",
+      );
+      const approvalHash = await walletClient.writeContract({
+        address: inputTokenAddress,
+        abi: erc20Abi,
+        functionName: "approve",
+        args: [CONTRACTS.mevShieldRouter, inputAmountBaseUnits],
+        account: payer,
+      });
+      logFrontend("transaction_submitted", {
+        requestId,
+        txHash: approvalHash,
+        transactionType: "token_approval",
+      });
+      setActionStatus("Waiting for token approval confirmation...");
+      const approvalReceipt = await publicClient.waitForTransactionReceipt({
+        hash: approvalHash,
+      });
+      if (approvalReceipt.status !== "success") {
+        throw new Error("Input-token approval transaction failed.");
+      }
+
+      const confirmedAllowance = await publicClient.readContract({
+        address: inputTokenAddress,
+        abi: erc20Abi,
+        functionName: "allowance",
+        args: [payer, CONTRACTS.mevShieldRouter],
+      });
+      if (confirmedAllowance < inputAmountBaseUnits) {
+        throw new Error("Approval was mined, but the Router allowance is still below the required amount.");
+      }
+
+      await refreshAllowance();
+      setActionStatus(
+        "Token approval confirmed. Review the protected swap and select Execute protected swap when ready.",
+      );
+    } catch (error) {
+      console.error(error);
+      logFrontend("transaction_failed", {
+        requestId,
+        ...safeError(error),
+        transactionType: "token_approval",
+      });
+      setActionStatus(
+        error instanceof Error ? error.message : "Input-token approval failed.",
+      );
+    } finally {
+      setIsApprovingToken(false);
+    }
+  }, [args]);
 
   const executeProtectedSwap = useCallback(async () => {
     const { setActionStatus } = args;
@@ -196,7 +348,7 @@ export function useExecution(args: UseExecutionArgs) {
 
       if (allowance < amountIn) {
         throw new Error(
-          "Input-token approval is required before policy creation. Refresh the quote and create a new policy after approving.",
+          "Input-token approval is required before executing the protected swap.",
         );
       }
       if (
@@ -359,6 +511,8 @@ export function useExecution(args: UseExecutionArgs) {
     execution,
     setExecution,
     isExecuting,
+    isApprovingToken,
+    approveInputToken,
     executeProtectedSwap,
   };
 }

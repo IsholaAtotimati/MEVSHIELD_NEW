@@ -4,6 +4,22 @@ import type { PolicyResponse } from "./types";
 import type { ProtectedQuote } from "./protectedQuote";
 import { hasSufficientAllowance } from "./allowance.ts";
 
+export const INPUT_TOKEN_ALLOWANCE_REQUIRED =
+  "Input-token allowance is below the exact swap amount. Approve the token before execution.";
+export const REGISTERED_POLICY_BOUNDS_UNVERIFIED =
+  "Registered policy bounds are not verified.";
+
+export function canApproveInputToken(executionIssues: string[]): boolean {
+  return (
+    executionIssues.includes(INPUT_TOKEN_ALLOWANCE_REQUIRED) &&
+    executionIssues.every(
+      (issue) =>
+        issue === INPUT_TOKEN_ALLOWANCE_REQUIRED ||
+        issue === REGISTERED_POLICY_BOUNDS_UNVERIFIED,
+    )
+  );
+}
+
 type PolicyExecutionReadinessInput = {
   policy: PolicyResponse | null;
   nowMs: number;
@@ -88,7 +104,7 @@ export function getPolicyExecutionIssues(
     !hasSufficientAllowance(input.allowance, input.amountInBaseUnits)
   ) {
     issues.push(
-      "Input-token allowance is below the exact swap amount. Approve the token and create a fresh policy.",
+      INPUT_TOKEN_ALLOWANCE_REQUIRED,
     );
   }
   return issues;

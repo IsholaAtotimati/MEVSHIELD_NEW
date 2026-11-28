@@ -42,6 +42,10 @@ Because registration is permissionless, a third party may register a signature t
 
 A front-runner who copies an unregistered signature and registers it first changes nothing about the policy contents. A front-runner who wants to register a *different* policy under the same nonce would need a signature over that different policy, because step 1 rejects anything else.
 
+## Token allowance is separate from registration
+
+Registering a signed policy does not transfer tokens and does not require ERC-20 allowance. The frontend therefore registers the policy first. After registration, it checks the exact input-token allowance for the MEVShield Router and presents a separate exact-amount approval action only when allowance is insufficient. Approval confirmation never triggers the swap automatically; the user must separately select Execute protected swap.
+
 ## Authorization and consumption
 
 `PolicyAuthorization.authorize` runs inside `beforeSwap`, so it runs inside `PoolManager.swap`, inside the router's unlock.

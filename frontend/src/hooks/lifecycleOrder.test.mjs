@@ -14,26 +14,14 @@ function position(source, fragment) {
   return index;
 }
 
-test("policy lifecycle validates a quote before approval and refreshes it before signing", () => {
+test("policy registration does not require or submit ERC-20 approval", () => {
+  assert.equal(policySource.includes('functionName: "allowance"'), false);
+  assert.equal(policySource.includes('functionName: "approve"'), false);
+
   const balanceRead = position(policySource, 'functionName: "balanceOf"');
-  const approvalRead = position(policySource, 'functionName: "allowance"');
-  const approvalWrite = position(policySource, 'functionName: "approve"');
-  const approvalReceipt = position(policySource, "approvalReceipt.status !== \"success\"");
   const authentication = position(
     policySource,
     "await authenticateWallet(walletClient, connectedAccount)",
-  );
-  const initialQuoteRefresh = position(
-    policySource,
-    "await refreshSigningQuote(",
-  );
-  const postApprovalQuoteRefresh = policySource.indexOf(
-    "await refreshSigningQuote(",
-    initialQuoteRefresh + 1,
-  );
-  const postAuthenticationQuoteRefresh = policySource.indexOf(
-    "await refreshSigningQuote(",
-    postApprovalQuoteRefresh + 1,
   );
   const policyRequest = position(policySource, 'fetch(`${BACKEND_URL}/policy`');
   const registration = position(policySource, 'functionName: "registerPolicy"');
@@ -41,33 +29,39 @@ test("policy lifecycle validates a quote before approval and refreshes it before
     ...policySource.matchAll(/hasSufficientQuoteWindow\(/g),
   ].map((match) => match.index);
 
-  assert.ok(balanceRead < initialQuoteRefresh);
-  assert.ok(initialQuoteRefresh < quoteWindowChecks[0]);
-  assert.ok(quoteWindowChecks[0] < approvalRead);
-  assert.ok(approvalRead < approvalWrite);
-  assert.ok(approvalWrite < approvalReceipt);
-  assert.ok(approvalReceipt < postApprovalQuoteRefresh);
-  assert.ok(postApprovalQuoteRefresh < quoteWindowChecks[1]);
-  assert.ok(quoteWindowChecks[1] < authentication);
-  assert.ok(authentication < postAuthenticationQuoteRefresh);
-  assert.ok(postAuthenticationQuoteRefresh < quoteWindowChecks[3]);
-  assert.ok(quoteWindowChecks[3] < policyRequest);
-  assert.ok(policyRequest < quoteWindowChecks[4]);
-  assert.ok(quoteWindowChecks[4] < registration);
+  assert.ok(balanceRead < authentication);
+  assert.ok(authentication < policyRequest);
   assert.ok(policyRequest < registration);
-  assert.match(policySource, /quoteId: signingQuote\.quoteId/);
+  assert.ok(quoteWindowChecks.length >= 3);
+  assert.ok(policySource.includes("quoteId: signingQuote.quoteId"));
   assert.match(policySource, /signingQuote = refreshedQuote/);
-  assert.match(policySource, /Live quote unavailable: \$\{quoteError\}/);
+});
+
+test("token approval is a separate execution-preparation action and never auto-executes", () => {
+  const approvalStart = position(executionSource, "const approveInputToken = useCallback");
+  const executionStart = position(executionSource, "const executeProtectedSwap = useCallback");
+  const approvalSource = executionSource.slice(approvalStart, executionStart);
+  assert.match(approvalSource, /functionName: "approve"/);
+  assert.match(approvalSource, /waitForTransactionReceipt/);
+  assert.match(approvalSource, /approvalReceipt.status !== "success"/);
+  assert.match(approvalSource, /confirmedAllowance/);
+  assert.ok(approvalSource.includes("refreshAllowance()"));
+  assert.doesNotMatch(approvalSource, /functionName: "executeSwap"/);
+
+  const swapSource = executionSource.slice(executionStart);
+  assert.doesNotMatch(swapSource, /functionName: "approve"/);
+  assert.match(swapSource, /Input-token approval is required before executing the protected swap/);
+  assert.match(swapSource, /estimateContractGas/);
 });
 
 test("failed approval and registration stop before later lifecycle steps", () => {
   const approvalFailure = position(
-    policySource,
+    executionSource,
     'throw new Error("Input-token approval transaction failed.")',
   );
-  const authentication = position(
-    policySource,
-    "await authenticateWallet(walletClient, connectedAccount)",
+  const approvalConfirmation = position(
+    executionSource,
+    "const confirmedAllowance = await publicClient.readContract",
   );
   const registrationFailure = position(
     policySource,
@@ -75,26 +69,8 @@ test("failed approval and registration stop before later lifecycle steps", () =>
   );
   const policyState = position(policySource, "setPolicy({");
 
-  assert.ok(approvalFailure < authentication);
+  assert.ok(approvalFailure < approvalConfirmation);
   assert.ok(registrationFailure < policyState);
-});
-
-test("execution never submits approval and fails closed before swap estimation", () => {
-  assert.equal(executionSource.includes('functionName: "approve"'), false);
-  const allowance = position(executionSource, 'functionName: "allowance"');
-  const allowanceFailure = position(
-    executionSource,
-    "Input-token approval is required before policy creation.",
-  );
-  const quoteExpiry = position(
-    executionSource,
-    "The live quote expired before execution.",
-  );
-  const estimate = position(executionSource, "estimateContractGas");
-
-  assert.ok(allowance < allowanceFailure);
-  assert.ok(allowanceFailure < quoteExpiry);
-  assert.ok(quoteExpiry < estimate);
 });
 
 test("frontend lifecycle contains no Deployment A address or fallback", () => {

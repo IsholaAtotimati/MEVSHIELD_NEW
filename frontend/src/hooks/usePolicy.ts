@@ -402,7 +402,7 @@ export function usePolicy(args: UsePolicyArgs) {
       }
       if (!SEPOLIA_DEMO_MODE) {
         await refreshSigningQuote(
-          "A fresh protected quote could not be obtained before token approval. Refresh the quote before creating a policy.",
+          "A fresh protected quote could not be obtained before policy registration. Refresh the quote before creating a policy.",
         );
         if (
           !hasSufficientQuoteWindow(
@@ -419,50 +419,6 @@ export function usePolicy(args: UsePolicyArgs) {
           );
         }
       }
-      const allowance = await publicClient.readContract({
-        address: inputTokenAddress,
-        abi: erc20Abi,
-        functionName: "allowance",
-        args: [connectedAccount, CONTRACTS.mevShieldRouter],
-      });
-      if (allowance < amountBaseUnits) {
-        setActionStatus(
-          "Approve the input token before policy signing; you pay the approval gas.",
-        );
-        const approvalHash = await walletClient.writeContract({
-          address: inputTokenAddress,
-          abi: erc20Abi,
-          functionName: "approve",
-          args: [CONTRACTS.mevShieldRouter, amountBaseUnits],
-          account: connectedAccount,
-        });
-        const approvalReceipt = await publicClient.waitForTransactionReceipt({
-          hash: approvalHash,
-        });
-        if (approvalReceipt.status !== "success") {
-          throw new Error("Input-token approval transaction failed.");
-        }
-        if (!SEPOLIA_DEMO_MODE) {
-          await refreshSigningQuote(
-            "A fresh protected quote could not be obtained after token approval. Refresh the quote before creating a policy.",
-          );
-          if (
-            !hasSufficientQuoteWindow(
-              signingQuote,
-              Date.now(),
-              undefined,
-              amountBaseUnits,
-              poolId,
-              zeroForOne,
-            )
-          ) {
-            throw new Error(
-              "The live quote does not have enough validity after token approval. Refresh the quote before signing.",
-            );
-          }
-        }
-      }
-
       const expiry = buildPolicyExpiry(Date.now() / 1000);
       const nonce = Date.now().toString();
       const authToken = await authenticateWallet(walletClient, connectedAccount);
