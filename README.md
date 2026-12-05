@@ -1,15 +1,17 @@
 # MEVShield
+### Programmable Execution Protection for DeFi
 
-**Programmable Execution Infrastructure for USDC**
+MEVShield is an experimental execution-protection infrastructure for EVM-based decentralized exchanges, built around **Uniswap v4 Hooks**.
 
-MEVShield is an experimental, policy-controlled swap execution system designed to help traders define acceptable execution conditions before submitting a transaction to an EVM-compatible decentralized exchange.
+It combines deterministic pre-trade risk assessment, EIP-712-compatible signed execution policies, and on-chain enforcement to give users and applications greater control over swap execution.
 
-It combines deterministic pre-trade risk assessment, cryptographically signed execution policies, and on-chain enforcement to give users and applications more control over how swaps are executed.
+Rather than relying exclusively on frontend warnings or estimated slippage, MEVShield connects user-defined execution constraints to cryptographically authorized swap requests and validates applicable conditions during execution.
 
-**Project status:** Experimental MVP — testnet development  
-**Primary focus:** Uniswap v4, Solidity, EVM infrastructure, and protected token swaps
+**Core technologies:** Solidity · Foundry · Uniswap v4 · TypeScript · Node.js · viem · EIP-712
 
-> MEVShield is under active development. It is not a guarantee against all forms of maximal extractable value (MEV), slippage, sandwich attacks, or financial loss. Do not use it with funds you cannot afford to lose.
+**Project status:** Experimental MVP — testnet development.
+
+> **Important:** MEVShield is experimental software. It does not guarantee protection against all forms of MEV, sandwich attacks, slippage, or financial loss. It has not undergone an independent security audit and should not be used with funds that cannot be afforded to lose.
 
 ---
 
@@ -28,7 +30,7 @@ It combines deterministic pre-trade risk assessment, cryptographically signed ex
 - [Environment Configuration](#environment-configuration)
 - [Development and Testing](#development-and-testing)
 - [Security Model](#security-model)
-- [Current Limitations](#current-limitations)
+- [Known Limitations](#known-limitations)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [Responsible Disclosure](#responsible-disclosure)
@@ -38,263 +40,313 @@ It combines deterministic pre-trade risk assessment, cryptographically signed ex
 
 ## The Problem
 
-Decentralized exchanges allow users to trade directly through smart contracts. However, a transaction submitted to a public blockchain may be exposed to changing pool conditions, transaction ordering, adverse execution, and other MEV-related risks.
+Decentralized exchanges allow users to trade directly through smart contracts. However, transactions submitted to public blockchains can be exposed to changing pool conditions, adverse execution, transaction ordering, and other MEV-related risks.
 
 Common challenges include:
 
 - **Uncertain execution:** The actual swap result can differ from the result a trader expects.
-- **Adverse price movement:** Pool prices may move before or during transaction execution.
-- **Transaction ordering:** Searchers and other participants may influence the ordering of transactions.
-- **Limited user-defined controls:** A typical swap interface may not expose a comprehensive, application-enforced execution policy.
-- **Fragmented risk management:** Risk assessment, transaction authorization, and on-chain execution are often implemented as separate systems.
+- **Adverse price movement:** Pool prices may change before or during transaction execution.
+- **Transaction ordering:** Searchers and other participants may influence transaction ordering.
+- **Limited execution controls:** Swap interfaces may not expose comprehensive, application-enforced execution policies.
+- **Fragmented risk management:** Risk assessment, transaction authorization, and on-chain execution are often implemented separately.
 
-A quote or warning by itself cannot guarantee that a swap will execute under the conditions a user expects. A meaningful protection mechanism needs to connect its pre-trade assessment to enforceable transaction conditions.
+A quote or frontend warning alone cannot guarantee that a swap executes under the conditions a user expects.
+
+MEVShield explores a different approach: connect pre-trade risk assessment with explicitly authorized execution conditions that can be checked on-chain.
 
 ## Our Approach
 
-MEVShield introduces a policy-controlled execution flow:
+MEVShield introduces a policy-controlled swap execution flow:
 
-1. Assess the proposed swap before execution.
-2. Calculate a deterministic risk assessment.
-3. Define execution constraints in a structured policy.
-4. Sign the policy using a cryptographic authorization mechanism.
-5. Verify the policy and its authorization on-chain.
-6. Execute the swap only when the applicable checks pass.
-7. Reject execution when an enforced policy condition is violated.
+1. Assess a proposed swap before execution.
+2. Calculate a deterministic risk estimate.
+3. Construct a structured execution policy.
+4. Authorize the policy using cryptographic signing.
+5. Verify the policy and authorization on-chain.
+6. Execute through a router integrated with Uniswap v4.
+7. Reject execution when an enforced condition is violated.
 
-The goal is to make execution constraints explicit, verifiable, and enforceable rather than relying solely on interface warnings.
+The objective is to make execution constraints explicit and verifiable rather than relying solely on interface warnings.
 
-MEVShield is designed around a simple principle:
-
-**Assess before execution. Authorize explicitly. Enforce on-chain.**
+**Design principle: Assess before execution. Authorize explicitly. Enforce on-chain.**
 
 ---
 
 ## Core Features
 
-### 1. Pre-trade risk assessment
+### 1. Deterministic pre-trade risk assessment
 
-The backend evaluates swap parameters and returns a deterministic risk assessment. The current MVP uses a simplified rule-based model rather than AI or a live-market predictive model.
+The backend evaluates proposed swap parameters against the current pool state and returns a deterministic price-impact estimate.
 
-### 2. Signed execution policies
+The current implementation uses a simplified rule-based model. It is not an AI model, a live-market predictive system, or a guarantee of realized execution cost.
 
-Structured policies define the conditions under which a swap may execute. Policy data is cryptographically signed and checked against the intended transaction.
+### 2. Cryptographically authorized execution policies
 
-### 3. On-chain policy enforcement
+Structured policy data defines the conditions under which a swap is intended to execute.
 
-The MEVShield hook and supporting contracts validate authorization and policy constraints during the swap execution path.
+The authorization workflow uses EIP-712-compatible structured signing and supporting verification components.
 
-### 4. Uniswap v4 integration
+### 3. Uniswap v4 Hook integration
 
 The Solidity contracts integrate with the Uniswap v4 `PoolManager` and use a custom hook to participate in swap execution.
 
-### 5. Price-limit validation
+### 4. Price-limit validation
 
-The current router implementation validates swap price limits before calling the pool manager. It also caps the distance between the current tick and the requested price-limit tick. That cap is a source constant fixed at 600 ticks in the current router, not a configurable setting, so changing it requires editing source, rebuilding, and redeploying.
+The router validates requested swap price limits before calling the pool manager.
 
-### 6. Minimum-output enforcement
+It also restricts the distance between the current tick and the requested price-limit tick. The current implementation uses a source-level constant of 600 ticks.
 
-The current router implementation checks that the swap output satisfies the minimum-output condition encoded in the policy.
+### 5. Minimum-output enforcement
+
+The router checks whether the swap output satisfies the minimum-output condition encoded in the execution policy.
+
+### 6. Policy authorization and replay controls
+
+The policy-related contracts support authorization, validation, expiry, and policy-use controls.
 
 ### 7. Execution observability
 
-Transaction receipts, swap events, policy checks, and execution results can be used to investigate whether a protected swap followed its expected execution path.
+Transaction receipts, swap events, policy checks, and execution results can be used to investigate the protected execution path.
 
 ---
 
 ## How It Works
 
-The intended execution flow is:
+The following diagram represents the intended architecture and execution flow.
 
 ```text
-                    USER / DAPP
-                         |
-                         v
-                 Submit Swap Request
-                         |
-                         v
+                  USER / DAPP
+                      |
+                      v
+               Submit Swap Request
+                      |
+                      v
                 MEVShield Backend
-                         |
-              +----------+----------+
-              |                     |
-              v                     v
-       Risk Assessment       Policy Construction
-              |                     |
-              +----------+----------+
-                         |
-                         v
-                Policy Authorization
-                         |
-                         v
-                  MEVShield Router
-                         |
-                         v
-                  PoolManager.unlock
-                         |
-                         v
-                Router Unlock Callback
-                         |
-                         v
-               Validate Price Limit
-                         |
-                         v
-                 PoolManager.swap
-                         |
-                         v
-                 MEVShield Hook
-                         |
-                         v
-              Policy and Authorization
-                     Validation
-                         |
-               +---------+---------+
-               |                   |
-               v                   v
-            Reject             Continue
-                                   |
-                                   v
-                         Minimum Output Check
-                                   |
-                                   v
-                          Settle / Take Tokens
-                                   |
-                                   v
-                          Transaction Result
+                      |
+             +--------+--------+
+             |                 |
+             v                 v
+       Risk Assessment   Policy Construction
+             |                 |
+             +--------+--------+
+                      |
+                      v
+              Policy Authorization
+                      |
+                      v
+                MEVShield Router
+                      |
+                      v
+              PoolManager.unlock()
+                      |
+                      v
+             Router Unlock Callback
+                      |
+                      v
+              Validate Price Limit
+                      |
+                      v
+               PoolManager.swap()
+                      |
+                      v
+                MEVShield Hook
+                      |
+                      v
+           Policy / Authorization Checks
+                      |
+                +-----+-----+
+                |           |
+                v           v
+              Reject     Continue
+                            |
+                            v
+                   Minimum Output Check
+                            |
+                            v
+                    Settle / Take Tokens
+                            |
+                            v
+                     Transaction Result
 ```
 
-This diagram represents the intended architecture. The exact validation sequence depends on the implementation and execution path. A successful local test does not establish that every deployed component has been verified.
+The exact validation sequence depends on the implementation and execution path. The diagram describes the intended system architecture; it is not evidence that every component has been verified in a live deployment.
 
-### Step-by-step
+### Execution lifecycle
 
-**Step 1 — Request assessment**
+**Step 1 — Submit a swap request**
 
-The application submits a proposed swap, including the pool, direction, and amount.
+The application submits the proposed pool, swap direction, and amount.
 
-**Step 2 — Calculate risk**
+**Step 2 — Assess execution risk**
 
-The backend applies its current deterministic risk rules and returns the assessment.
+The backend evaluates the request using its current deterministic risk-assessment logic.
 
-**Step 3 — Construct the policy**
+**Step 3 — Construct an execution policy**
 
-The policy specifies the pool, trader, nonce, expiry, risk constraints, swap parameters, price limit, and minimum output.
+The policy contains relevant execution parameters, including the pool, trader, nonce, expiry, risk constraints, swap direction, amount, price limit, and minimum output.
 
 **Step 4 — Authorize the policy**
 
-The applicable signing and verification components establish whether the policy is validly authorized.
+The applicable signing and verification components establish whether the policy has valid authorization.
 
-**Step 5 — Execute through the router**
+**Step 5 — Submit through the router**
 
-The router checks the request before calling the Uniswap v4 pool manager.
+The router processes the protected swap request and interacts with the Uniswap v4 pool manager.
 
-**Step 6 — Enforce execution conditions**
+**Step 6 — Validate execution conditions**
 
-The hook and router enforce their respective authorization and execution constraints.
+The hook and router enforce their respective authorization and execution checks.
 
-**Step 7 — Settle the swap**
+**Step 7 — Settle or revert**
 
-If the transaction completes successfully, the router settles the required token balances and delivers the output. If an enforced condition fails and the transaction reverts, its state changes are reverted atomically.
+If the transaction completes successfully, the router settles the required token balances and delivers the output.
+
+If an enforced condition fails and the transaction reverts, the transaction's state changes are reverted atomically.
 
 ---
 
 ## Architecture
 
-MEVShield is divided into three main layers.
+MEVShield is organized into three primary layers.
 
 ### 1. Application layer
 
 The frontend provides the user-facing workflow for entering swap details, reviewing risk information, and interacting with the backend and wallet.
 
-Responsibilities include:
+Responsibilities:
 
-- Collecting swap parameters.
-- Requesting risk assessments.
-- Displaying policy and execution status.
-- Connecting to an EVM-compatible wallet.
-- Submitting supported contract interactions.
-- Displaying transaction results.
+- Collect swap parameters.
+- Request risk assessments.
+- Display policy and execution status.
+- Connect to an EVM-compatible wallet.
+- Submit supported contract interactions.
+- Display transaction results.
 
 ### 2. Backend layer
 
-The backend supports risk assessment, policy generation, signing, and related API workflows.
+The backend supports risk assessment, policy construction, signing-related workflows, and execution diagnostics.
 
-Responsibilities include:
+Responsibilities:
 
-- Validating incoming requests.
-- Calculating deterministic risk assessments.
-- Constructing policy data.
-- Supporting policy signing and signature verification.
-- Exposing API endpoints to the frontend.
-- Supporting execution monitoring and diagnostics.
+- Validate incoming requests.
+- Calculate deterministic risk estimates.
+- Construct policy data.
+- Support policy signing and signature verification.
+- Expose API endpoints to the frontend.
+- Support execution monitoring and diagnostics.
 
-The backend's risk score is not itself a security guarantee. Critical execution conditions must be checked by the appropriate on-chain components.
+The backend's risk assessment is not itself a security guarantee. Security-critical execution conditions must be enforced by the appropriate on-chain components.
 
 ### 3. Smart-contract layer
 
-The contract system connects signed policies to swap execution.
+The smart-contract system connects authorized execution policies to Uniswap v4 swap execution.
 
-| Component | Responsibility |
+| Contract | Responsibility |
 |---|---|
-| `MEVShieldRouter` | Coordinates the protected swap, price-limit validation, minimum-output enforcement, and settlement. |
+| `MEVShieldRouter` | Coordinates protected swaps, price-limit validation, minimum-output enforcement, and settlement. |
 | `MEVShieldHook` | Participates in Uniswap v4 swap execution and enforces applicable policy checks. |
 | `PolicyAuthorization` | Supports policy authorization and consumption controls. |
 | `PolicyVerifier` | Supports policy and signature verification. |
-| `PolicyRegistry` | Stores and validates registered policy-related state. |
+| `PolicyRegistry` | Stores and validates policy-related state. |
 
-These components work together; none should be assumed to provide complete protection in isolation.
+The contracts work together. No individual component should be assumed to provide complete protection in isolation.
 
 ---
 
 ## Execution Policy
 
-A MEVShield policy binds an authorization to specific swap conditions.
+A MEVShield policy binds authorization to specific swap conditions.
 
 The current router policy structure includes:
 
 | Field | Purpose |
 |---|---|
-| `poolId` | Identifies the intended pool. |
+| `poolId` | Identifies the intended Uniswap v4 pool. |
 | `trader` | Identifies the trader associated with the policy. |
 | `nonce` | Supports replay protection and policy-use tracking. |
 | `expiry` | Defines when the policy expires. |
-| `maxLoss` | Caps the loss estimate the hook will accept for this policy. |
-| `maxFee` | Caps the fee estimate the hook will accept for this policy. |
+| `maxLoss` | Defines the maximum loss estimate accepted by the current hook check. |
+| `maxFee` | Defines the maximum fee estimate accepted by the current hook check. |
 | `zeroForOne` | Specifies the swap direction. |
 | `amountSpecified` | Binds the policy to the requested swap amount. |
 | `sqrtPriceLimitX96` | Specifies the requested price boundary. |
 | `minAmountOut` | Specifies the minimum acceptable output amount. |
 
-The policy is intended to bind authorization to the actual execution request. A mismatch between the policy and the submitted swap must not be treated as an acceptable authorization.
+The policy is intended to bind authorization to the actual execution request. A mismatch between the policy and submitted swap parameters must not be treated as valid authorization.
 
-`maxLoss` and `maxFee` do not bound a measured outcome. The hook compares each signed cap against caller-supplied estimate values taken from `hookData`, so the comparison constrains what the caller asserts, not what the swap actually costs. Realized minimum output and the tick distance cap are router-only checks. This boundary is recorded in [docs/reviews/2026-10-28-code-review.md](docs/reviews/2026-10-28-code-review.md).
+### Important enforcement boundary
 
-The implementation uses structured policy data and EIP-712-related signing and verification components. The precise signature domain, nonce lifecycle, expiry behavior, and authorization rules should be confirmed against the current contract implementations before an integration is considered production-ready.
+The current implementation has an important limitation:
+
+- `maxLoss` and `maxFee` are compared against caller-supplied estimate values received through `hookData`.
+- These checks constrain what the caller asserts; they do not independently measure the realized loss or fee.
+- The router performs the realized minimum-output check.
+- The router also enforces the price-limit tick-distance restriction.
+
+This distinction matters. The current implementation should not be described as independently enforcing realized loss and fee caps.
+
+The enforcement boundary is documented in:
+
+`docs/reviews/2026-10-28-code-review.md`
+
+The exact EIP-712 domain, nonce lifecycle, expiry behavior, and authorization rules should be confirmed against the current contract implementations before production integration.
 
 ---
 
 ## Risk Assessment
 
-The backend estimates price impact from the current pool state for this trade size. It reads the pool's `sqrtPriceX96`, active liquidity, and swap fee, then quotes the trade against that active liquidity as a constant-product depth proxy.
+The backend estimates price impact using the current pool state for the proposed trade size.
 
-It does not read the mempool, detect sandwich attacks, predict execution, or use an AI model. The figure is not a guarantee of realized loss.
+It reads:
+
+- `sqrtPriceX96`
+- Active pool liquidity
+- Swap fee
+
+The current model uses active liquidity as a simplified constant-product depth proxy.
+
+**The current risk engine does not:**
+
+- Read the mempool.
+- Detect sandwich attacks.
+- Predict future execution conditions.
+- Use an AI model.
+- Guarantee realized execution cost.
 
 ### Current calculation
 
-`amount` is the absolute value of `amountSpecified`. `zeroForOne` selects which token is the input. `L` is active liquidity and `sqrtP` is `sqrtPriceX96`.
+Let:
+
+- `amount` = absolute value of `amountSpecified`
+- `zeroForOne` = swap direction
+- `L` = active liquidity
+- `sqrtP` = `sqrtPriceX96`
+
+The current calculation follows this structure:
 
 ```text
-fee        = amount * feePips / 1_000_000
-amountIn   = amount - fee
+fee          = amount * feePips / 1_000_000
+amountIn     = amount - fee
 estimatedFee = fee
 
 zeroForOne:
-  nextSqrt = ceil(L * 2^96 * sqrtP / (L * 2^96 + amountIn * sqrtP))
+  nextSqrt = ceil(L * 2^96 * sqrtP /
+                  (L * 2^96 + amountIn * sqrtP))
+
   amountOut = L * (sqrtP - nextSqrt) / 2^96
-  outputValueInInput = amountOut * 2^96 / sqrtP * 2^96 / sqrtP
+
+  outputValueInInput =
+      amountOut * 2^96 / sqrtP * 2^96 / sqrtP
 
 oneForZero:
   nextSqrt = sqrtP + amountIn * 2^96 / L
-  amountOut = L * 2^96 * (nextSqrt - sqrtP) / (nextSqrt * sqrtP)
-  outputValueInInput = amountOut * sqrtP / 2^96 * sqrtP / 2^96
+
+  amountOut =
+      L * 2^96 * (nextSqrt - sqrtP) /
+      (nextSqrt * sqrtP)
+
+  outputValueInInput =
+      amountOut * sqrtP / 2^96 * sqrtP / 2^96
 
 estimatedLoss = amountIn - outputValueInInput
 lossBps       = estimatedLoss * 10_000 / amount
@@ -302,19 +354,39 @@ maxLoss       = estimatedLoss * 2
 maxFee        = estimatedFee * 2
 ```
 
-`estimatedLoss` is the shortfall versus selling the post-fee input at the spot price with no curvature. The swap fee is `estimatedFee`, not part of that shortfall. Integer division rounds the output value down.
+`estimatedLoss` represents the shortfall versus selling the post-fee input at the spot price without price curvature.
 
-| `lossBps` | `riskLevel` |
+The swap fee is represented separately as `estimatedFee`. Integer division rounds the output value down.
+
+### Risk classification
+
+| Loss in basis points | Risk level |
 |---|---|
-| `<= 10` | `LOW` |
-| `<= 50` | `MEDIUM` |
-| `> 50` | `HIGH` |
+| `<= 10` | LOW |
+| `<= 50` | MEDIUM |
+| `> 50` | HIGH |
 
-If active liquidity cannot support the trade (no liquidity, the input exhausts the virtual reserve, the next price leaves the Uniswap tick bounds, or the quote rounds to zero output), `estimatedLoss` is the full input amount and the level is `HIGH`. A failed pool read returns an error. The server does not fall back to `amount / 1000`.
+If active liquidity cannot support the trade, including when there is no liquidity, the input exhausts the virtual reserve, the next price leaves Uniswap tick bounds, or the quote rounds to zero output, the backend assigns the full input amount as `estimatedLoss` and classifies the result as HIGH.
 
-`/risk-preview` and `/policy` both use this function. The response disclaimer states the same limit: the number is a price-impact estimate from current pool state for this trade size.
+A failed pool read returns an error. The server does not fall back to an arbitrary `amount / 1000` estimate.
 
-**Important limitations:** Active liquidity is assumed to remain available for the whole trade. The model does not walk neighboring ticks, so a swap that leaves the current range can cost more than the estimate. It does not observe other transactions, gas, or whether a minimum-output check would revert. `maxLoss` and `maxFee` are twice the estimates. The hook still compares those caps to caller-supplied values in `hookData`; it does not measure this loss.
+Both `/risk-preview` and `/policy` use this risk-assessment function.
+
+### Risk model limitations
+
+The current model assumes active liquidity remains available for the entire trade.
+
+It does not walk neighboring ticks. Therefore, a swap that moves outside the current liquidity range can cost more than the estimate.
+
+It also does not account for:
+
+- Other transactions executing before the swap.
+- Gas costs.
+- Future liquidity changes.
+- Whether a minimum-output condition will cause the transaction to revert.
+- Actual realized loss independently measured by the hook.
+
+The current `maxLoss` and `maxFee` values are twice their corresponding estimates. The hook compares the signed caps against caller-supplied values in `hookData`; it does not measure the realized loss or fee.
 
 ---
 
@@ -322,31 +394,32 @@ If active liquidity cannot support the trade (no liquidity, the input exhausts t
 
 | Layer | Technologies |
 |---|---|
-| Smart contracts | Solidity, Foundry |
-| DEX integration | Uniswap v4, EVM |
-| Contract security and testing | Foundry tests, Solidity unit and integration tests |
+| Smart contracts | Solidity |
+| Development and testing | Foundry, Forge |
+| DEX integration | Uniswap v4 |
 | Backend | Node.js, TypeScript |
 | Frontend | React, TypeScript, Vite |
-| Wallet and contract interaction | viem and EVM-compatible wallet integrations |
+| Wallet and contract interaction | viem |
 | Cryptographic authorization | EIP-712-compatible structured signing and verification |
 | Development environment | Git, Linux/WSL, npm |
 
-The exact versions should be taken from the project's current lockfiles and Foundry configuration.
+Exact dependency versions are defined by the repository's Foundry configuration and package lockfiles.
 
 ---
 
 ## Repository Structure
 
-The repository contains the following major areas:
+The repository contains the following major components:
 
 ```text
-MEV_NEW/
+MEVSHIELD_NEW/
 ├── src/
 │   ├── MEVShieldHook.sol
 │   ├── MEVShieldRouter.sol
 │   ├── PolicyAuthorization.sol
 │   ├── PolicyRegistry.sol
 │   └── PolicyVerifier.sol
+│
 ├── test/
 │   ├── MEVShieldHook.t.sol
 │   ├── MEVShieldIntegration.t.sol
@@ -354,8 +427,10 @@ MEV_NEW/
 │   ├── PolicyRegistry.t.sol
 │   ├── PolicyVerifier.t.sol
 │   └── SepoliaForkCurrentPoolQuote.t.sol
+│
 ├── script/
 │   └── deployment and setup scripts
+│
 ├── backend/
 │   ├── src/
 │   │   ├── risk/
@@ -363,14 +438,16 @@ MEV_NEW/
 │   │   ├── signer/
 │   │   └── monitor/
 │   └── package.json
+│
 ├── frontend/
 │   ├── src/
 │   └── package.json
+│
 ├── foundry.toml
 └── README.md
 ```
 
-This is a high-level representation; individual files and directories may change during development.
+This is a high-level representation. Individual files and directories may change during development.
 
 ---
 
@@ -378,22 +455,23 @@ This is a high-level representation; individual files and directories may change
 
 ### Prerequisites
 
-Install the following:
+Install:
 
 - Git
 - Node.js and npm
 - Foundry (`forge`, `cast`, and `anvil`)
 - An EVM-compatible wallet for testnet interaction
-- RPC access to the network you intend to use
+- RPC access to the intended network
 
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/IsholaAtotimati/MEVSHIELD_NEW.git
+
 cd MEVSHIELD_NEW
 ```
 
-### 2. Install smart-contract dependencies
+### 2. Install smart-contract dependencies and build
 
 ```bash
 forge install
@@ -409,7 +487,7 @@ cd backend
 npm install
 ```
 
-Inspect `backend/package.json` for the supported development, build, and test scripts. Do not assume that a script name is available without checking it.
+Use the scripts defined in `backend/package.json` to run the backend.
 
 ### 4. Install frontend dependencies
 
@@ -418,48 +496,55 @@ cd ../frontend
 npm install
 ```
 
-Use the scripts defined in `frontend/package.json` to run the development server and build the frontend.
+Use the scripts defined in `frontend/package.json` to run and build the frontend.
 
 ### 5. Configure environment variables
 
-Create local environment files using the documented examples:
+Create local environment files using the provided examples:
 
 - Backend: `backend/.env.example`
 - Frontend: `frontend/.env.example`
 
-Supply the required RPC endpoints, contract addresses, and application configuration for the intended test environment.
+Configure the required RPC endpoints, contract addresses, and application settings for the intended test environment.
 
-Do not commit private keys, API secrets, signing keys, or populated environment files.
+**Never commit private keys, API secrets, signing keys, or populated environment files.**
 
 ### 6. Run the components
 
-Start the backend and frontend using their respective package scripts. Verify that the frontend is connected to the correct backend and that the configured contract addresses belong to the same network.
+Start the backend and frontend using their respective package scripts.
 
-**Do not run deployment, pool initialization, liquidity provisioning, approval, or swap scripts simply to test the installation.** Review each script and confirm its network, addresses, assumptions, and intended effects first.
+Confirm that:
+
+- The frontend connects to the correct backend.
+- The configured contract addresses belong to the intended network.
+- The router, hook, and policy contracts use consistent addresses.
+- The application is not accidentally connected to an unintended network.
+
+Do not run deployment, pool initialization, liquidity provisioning, approval, or swap scripts simply to test the installation. Review each script and confirm its network, addresses, assumptions, and intended effects first.
 
 ---
 
 ## Environment Configuration
 
-MEVShield relies on configuration being consistent across the frontend, backend, and smart contracts.
-
-Typical configuration categories include:
+MEVShield depends on consistent configuration across the frontend, backend, and smart contracts.
 
 | Configuration | Purpose |
 |---|---|
 | RPC URL | Connects to the intended EVM network. |
-| Chain ID | Prevents accidental use of the wrong network. |
+| Chain ID | Helps prevent accidental use of the wrong network. |
 | PoolManager address | Identifies the Uniswap v4 execution contract. |
 | Hook address | Identifies the MEVShield hook. |
-| Router address | Identifies the router used for protected swaps. |
+| Router address | Identifies the protected swap router. |
 | Authorization address | Identifies the policy authorization component. |
-| Registry and verifier addresses | Identify the associated policy components. |
-| Policy feature flag | Controls whether the relevant policy workflow is enabled. |
+| Registry and verifier addresses | Identify associated policy contracts. |
+| Policy feature flag | Controls the relevant policy workflow. |
 | Minimum-output verification flag | Controls whether the deployment is recognized as verified for that protection. |
 
-Names and exact environment-variable requirements should be taken from the current environment examples and configuration code.
+The exact environment-variable names and requirements should be taken from the current environment examples and configuration code.
 
-For a protected deployment, confirm that all addresses match the same network and the intended deployment. A locally compiled contract is not proof that the deployed contract contains the same code.
+Before enabling protected execution on a deployed network, verify that all configured addresses belong to the same network and the intended deployment.
+
+A locally compiled contract is not proof that deployed bytecode matches the current source.
 
 ---
 
@@ -467,19 +552,19 @@ For a protected deployment, confirm that all addresses match the same network an
 
 Testing is essential because MEVShield's security depends on interactions among the router, hook, policy contracts, and pool manager.
 
-### Build the contracts
+### Build contracts
 
 ```bash
 forge build
 ```
 
-### Run the smart-contract tests
+### Run smart-contract tests
 
 ```bash
 forge test -vv
 ```
 
-### Run the integration tests
+### Run integration tests
 
 ```bash
 forge test --match-path test/MEVShieldIntegration.t.sol -vv
@@ -494,9 +579,9 @@ forge test \
   -vv
 ```
 
-### Test categories
+### Test areas
 
-The test suite should cover:
+The repository's documented test areas include:
 
 - Valid and invalid policy authorization.
 - Expired policies and nonce/replay handling.
@@ -507,30 +592,45 @@ The test suite should cover:
 - Token settlement and output delivery.
 - Unexpected native ETH and refund behavior.
 - Hook permission and pool configuration assumptions.
-- End-to-end execution on a controlled local or forked environment.
+- End-to-end execution in controlled local or forked environments.
 
-### Fork tests
+Run the tests locally and inspect their output before reporting a passing test count.
 
-Fork tests can help evaluate interactions with a real deployed protocol at a selected block. They depend on RPC availability and the state of the selected pool.
+### Fork testing
 
-A passing fork test does not prove that a current live pool has adequate liquidity, that a deployment matches the source, or that a transaction will succeed under future pool conditions.
+Fork tests help evaluate interactions with a deployed protocol at a selected block.
+
+Their results depend on RPC availability and the state of the selected pool.
+
+A passing fork test does not prove that:
+
+- A current live pool has adequate liquidity.
+- A deployed contract matches the local source.
+- Future transactions will execute successfully.
+- All possible adversarial conditions have been tested.
 
 ### Deployment verification
 
 Before enabling protected execution on a deployed network, verify:
 
-1. The deployed runtime bytecode matches the intended build.
+1. Deployed runtime bytecode matches the intended build.
 2. Constructor arguments and immutable dependencies are correct.
-3. The hook permissions and pool key are correct.
-4. The authorization, registry, and verifier are configured correctly.
-5. The signed policy matches the executed swap.
+3. Hook permissions and pool key are correct.
+4. Authorization, registry, and verifier components are configured correctly.
+5. Signed policies match executed swap parameters.
 6. Price limits and minimum output are enforced.
 7. Settlement and token balances behave as expected.
 8. End-to-end tests pass against a suitable, independently verified test environment.
 
-### Read-only current Sepolia pool initialization plan
+### Sepolia pool initialization planning
 
-`script/PlanCurrentSepoliaPoolInitialization.s.sol` validates the approved current Sepolia pool key, confirms that the hook points to the expected PoolManager, and prints the initialization calldata without sending it. It requires an explicit `POOL_INITIAL_SQRT_PRICE_X96` value; it does not select a price or create a liquidity plan.
+The script:
+
+`script/PlanCurrentSepoliaPoolInitialization.s.sol`
+
+provides a read-only initialization plan. It validates the approved current Sepolia pool key, confirms that the hook points to the expected PoolManager, and prints initialization calldata without sending a transaction.
+
+It requires an explicit `POOL_INITIAL_SQRT_PRICE_X96` value. It does not choose a price or create a liquidity plan.
 
 Run it against an approved Sepolia RPC endpoint without `--broadcast`:
 
@@ -543,17 +643,35 @@ forge script script/PlanCurrentSepoliaPoolInitialization.s.sol:PlanCurrentSepoli
 For currency0 USDC (6 decimals) and currency1 WETH (18 decimals), Uniswap v4 interprets the pool price as the raw-unit ratio:
 
 ```text
-raw WETH per USDC = (sqrtPriceX96 / 2^96)^2
-human WETH per USDC = raw WETH per USDC * 10^(6 - 18)
-                    = raw WETH per USDC / 10^12
-human USDC per WETH = 1 / human WETH per USDC
+raw WETH per USDC =
+    (sqrtPriceX96 / 2^96)^2
+
+human WETH per USDC =
+    raw WETH per USDC / 10^12
+
+human USDC per WETH =
+    1 / human WETH per USDC
 ```
 
-Independently calculate from the exact integer `sqrtPriceX96` using arbitrary-precision arithmetic, then compare the human-unit quote to an owner-approved independent reference price and verify the quote direction. Do not infer a price from the pool ID or old scripts.
+Independently calculate the value from the exact integer `sqrtPriceX96` using arbitrary-precision arithmetic. Compare the human-unit quote against an owner-approved independent reference price and verify the quote direction.
 
-The initialization tick is obtained from `TickMath.getTickAtSqrtPrice(sqrtPriceX96)`. A later liquidity range must be chosen explicitly: both boundaries must be multiples of the pool's 60-tick spacing, with `tickLower <= currentTick < tickUpper`. For negative ticks, round the lower boundary down toward negative infinity, not toward zero; then select an upper multiple strictly greater than the current tick. Range width and liquidity are owner decisions and are not inferred by this plan.
+Do not infer a price from the pool ID or previous scripts.
 
-Do not prepare a liquidity plan until the LP owner and recipient are supplied and read-only checks confirm their USDC/WETH balances, ERC-20 approvals to Permit2, Permit2 allowances to the PositionManager, and the PositionManager/Permit2 addresses, code presence, and approved code hashes. The initialization planner intentionally does not inspect or print those owner-specific values.
+The initialization tick is obtained from:
+
+`TickMath.getTickAtSqrtPrice(sqrtPriceX96)`
+
+A later liquidity range must be chosen explicitly. Both boundaries must be multiples of the pool's 60-tick spacing, with:
+
+```text
+tickLower <= currentTick < tickUpper
+```
+
+For negative ticks, round the lower boundary down toward negative infinity, not toward zero.
+
+Do not prepare a liquidity plan until the LP owner and recipient are supplied and read-only checks confirm their token balances, ERC-20 approvals to Permit2, Permit2 allowances to the PositionManager, and the PositionManager/Permit2 addresses, code presence, and approved code hashes.
+
+The initialization planner intentionally does not inspect or print those owner-specific values.
 
 ---
 
@@ -563,21 +681,33 @@ MEVShield is designed to enforce explicit execution conditions. It does not elim
 
 ### Security principles
 
-**Fail closed.** Invalid authorization or violated execution conditions should reject the protected swap.
+**Fail closed**
 
-**Bind authorization to intent.** The authorized policy should match the intended pool and swap parameters.
+Invalid authorization or violated execution conditions should reject the protected swap.
 
-**Validate on-chain.** Backend calculations and frontend warnings must not replace contract-level enforcement of security-critical constraints.
+**Bind authorization to intent**
 
-**Limit execution parameters.** Price limits and minimum-output constraints help prevent execution outside explicitly defined boundaries.
+The authorized policy should match the intended pool and swap parameters.
 
-**Preserve atomicity.** A reverting transaction must not leave partial swap state changes committed.
+**Validate on-chain**
 
-**Verify deployments.** The deployed bytecode, constructor configuration, hook permissions, and policy components must be checked rather than inferred from local source code.
+Backend calculations and frontend warnings must not replace contract-level enforcement of security-critical constraints.
 
-### Threats addressed by the design
+**Limit execution parameters**
 
-Depending on the specific execution path and verified implementation, MEVShield aims to constrain:
+Price limits and minimum-output constraints help prevent execution outside explicitly defined boundaries.
+
+**Preserve atomicity**
+
+A reverting transaction must not leave partial swap state changes committed.
+
+**Verify deployments**
+
+Deployed bytecode, constructor configuration, hook permissions, and policy components must be verified rather than inferred from local source code.
+
+### Threats the design aims to constrain
+
+Depending on the execution path and verified implementation:
 
 - Execution beyond an accepted price boundary.
 - Output below an enforced minimum.
@@ -587,7 +717,7 @@ Depending on the specific execution path and verified implementation, MEVShield 
 
 ### Threats not eliminated
 
-MEVShield should not be represented as eliminating:
+MEVShield does not claim to eliminate:
 
 - All sandwich attacks or transaction-ordering manipulation.
 - Network congestion, failed transactions, or gas costs.
@@ -595,31 +725,36 @@ MEVShield should not be represented as eliminating:
 - Smart-contract vulnerabilities in dependencies.
 - Liquidity shortages and market volatility.
 - Compromised signing keys or incorrect authorization configuration.
-- Risks arising from unverified deployments or unsupported pool configurations.
+- Risks from unverified deployments or unsupported pool configurations.
 
 ### Audit status
 
-The project is experimental and should not be considered production-audited based solely on its local test suite.
+MEVShield is experimental and should not be considered production-audited based on its local test suite.
 
-No claim of a completed independent security audit is made here. Before handling meaningful user funds, MEVShield requires comprehensive security review, deployment verification, and adversarial testing.
+No completed independent security audit is claimed.
 
-A source review of this repository on 28 October 2026 is recorded in [docs/reviews/2026-10-28-code-review.md](docs/reviews/2026-10-28-code-review.md). That note records the current enforcement boundary. It is not an independent audit.
+Before handling meaningful user funds, the project requires comprehensive security review, deployment verification, and adversarial testing.
+
+A source review dated 28 October 2026 is recorded in:
+
+`docs/reviews/2026-10-28-code-review.md`
+
+This document records the current enforcement boundary. It is not an independent security audit.
 
 ---
 
-## Current Limitations
+## Known Limitations
 
-The current MVP has important limitations:
+The current MVP has the following limitations:
 
 1. **Simplified risk model:** The deterministic assessment is not a complete market-aware prediction of loss or MEV exposure.
-2. **Quote and simulation requirements:** Reliable execution decisions require validated quotes and transaction simulation, not fabricated or unavailable quote data.
+2. **Quote and simulation requirements:** Reliable execution decisions require validated quotes and transaction simulation.
 3. **Testnet dependency:** Successful operation depends on correctly configured contracts and suitable pool state.
 4. **Deployment consistency:** Local source and deployed bytecode must be independently matched before relying on a deployment.
 5. **Policy rollout controls:** Policy execution and minimum-output verification should remain disabled until their deployment and end-to-end checks are complete.
 6. **No production guarantee:** The MVP is not a substitute for an independent audit or a guarantee of profitable or safe swaps.
-7. **Enforcement boundary:** Signed authorization, expiry, and nonce consumption run in the hook. Realized minimum output and the tick-distance cap run in the router. Loss and fee caps are compared to caller-supplied estimates. Details are in the 28 October 2026 source review.
-
-The active Sepolia pool used during earlier development has encountered an invalid operational price state and must not be treated as a healthy pool for further swap testing. Use a newly validated, controlled test environment for subsequent end-to-end work.
+7. **Loss and fee enforcement boundary:** The hook compares `maxLoss` and `maxFee` against caller-supplied estimates rather than independently measured realized values.
+8. **Sepolia pool condition:** The active Sepolia pool used during earlier development encountered an invalid operational price state. It must not be treated as a healthy pool for further swap testing. Use a newly validated, controlled test environment.
 
 ---
 
@@ -627,12 +762,12 @@ The active Sepolia pool used during earlier development has encountered an inval
 
 ### Phase 1 — Reliable execution foundation
 
-- [x] Implement the core router, hook, and policy contract architecture.
+- [x] Implement core router, hook, and policy contract architecture.
 - [x] Add initial deterministic risk assessment.
 - [x] Add price-limit validation to the current router source.
 - [x] Add minimum-output enforcement to the current router source.
 - [x] Add initial unit and integration tests.
-- [ ] Verify the intended router bytecode against the deployment.
+- [ ] Verify intended router bytecode against deployment.
 - [ ] Establish a safe, correctly initialized test pool.
 - [ ] Complete end-to-end policy-protected swap validation.
 
@@ -646,7 +781,7 @@ The active Sepolia pool used during earlier development has encountered an inval
 
 ### Phase 3 — Stronger security and observability
 
-- [ ] Conduct independent smart-contract security review.
+- [ ] Conduct an independent smart-contract security review.
 - [ ] Expand fuzzing, invariant testing, and adversarial testing.
 - [ ] Improve policy lifecycle and replay-protection tests.
 - [ ] Add more comprehensive transaction and policy monitoring.
@@ -659,7 +794,7 @@ The active Sepolia pool used during earlier development has encountered an inval
 - [ ] Develop clearer application and wallet integration interfaces.
 - [ ] Evaluate additional execution-protection strategies using measurable results.
 
-Roadmap items may change as testing reveals new requirements. A checklist item marked complete describes development progress, not independent verification of production readiness.
+A completed roadmap item describes development progress, not independent verification of production readiness.
 
 ---
 
@@ -673,9 +808,15 @@ A useful contribution should:
 2. Identify the affected component.
 3. Include tests where appropriate.
 4. Describe security implications and assumptions.
-5. Avoid introducing undocumented changes to deployment or authorization behavior.
+5. Avoid undocumented changes to deployment or authorization behavior.
 
-For smart-contract changes, run the relevant Foundry tests before opening a pull request. The commands for this repository, and the gates that stay closed, are in [docs/guides/developing.md](docs/guides/developing.md). Commit messages use the subject and bullet shape in [docs/guides/committing.md](docs/guides/committing.md). To prove the branch, start at [docs/runbook/how-to-test.md](docs/runbook/how-to-test.md).
+For smart-contract changes, run the relevant Foundry tests before opening a pull request.
+
+Development instructions:
+
+- `docs/guides/developing.md`
+- `docs/guides/committing.md`
+- `docs/runbook/how-to-test.md`
 
 Do not include private keys, credentials, populated `.env` files, or sensitive production data in commits or issue reports.
 
@@ -685,24 +826,28 @@ Do not include private keys, credentials, populated `.env` files, or sensitive p
 
 If you discover a potential vulnerability, avoid exploiting it against third-party systems or moving funds to demonstrate impact.
 
-Please report the affected contract or component, the relevant execution conditions, and a minimal reproducible test case through the project's designated private security-reporting channel.
+Please report the affected contract or component, relevant execution conditions, and a minimal reproducible test case through the project's designated private security-reporting channel.
 
-A public security-reporting contact should be added here before the repository is used for a public vulnerability disclosure process.
+A public security-reporting contact should be added before the repository is used for a public vulnerability disclosure process.
 
 ---
 
 ## License
 
-The Solidity files include MIT license identifiers. Confirm the repository's root license file and dependency licenses before declaring the licensing terms for the entire project.
+The Solidity files include MIT license identifiers.
 
-If the repository is intended to be MIT-licensed, include the corresponding `LICENSE` file at the root.
+Confirm the repository's root license file and dependency licenses before declaring licensing terms for the entire project.
+
+If the project is intended to be MIT-licensed, include the corresponding `LICENSE` file at the repository root.
 
 ---
 
 ## Project Summary
 
-MEVShield explores a practical approach to protected decentralized exchange execution by connecting deterministic pre-trade risk assessment with signed policies and on-chain enforcement.
+MEVShield explores a policy-controlled approach to decentralized exchange execution by connecting deterministic pre-trade risk assessment, cryptographically authorized execution policies, and on-chain enforcement.
 
 Its central objective is to make swap execution constraints explicit and verifiable.
 
-The current implementation is an experimental foundation. The next milestone is to establish a verified deployment and demonstrate a complete policy-protected swap flow in a controlled test environment before enabling the system for broader use.
+The current implementation is an experimental foundation. Its next milestone is to establish a verified deployment and demonstrate a complete policy-protected swap flow in a controlled test environment before enabling broader use.
+
+**Assess before execution. Authorize explicitly. Enforce on-chain.**
