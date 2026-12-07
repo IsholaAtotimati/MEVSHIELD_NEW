@@ -9,6 +9,7 @@ import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {MEVShieldRouter} from "./MEVShieldRouter.sol";
 import {PolicyAuthorization} from "./PolicyAuthorization.sol";
 import {PolicyVerifier} from "./PolicyVerifier.sol";
+import {MEVShieldHook} from "./MEVShieldHook.sol";
 
 /// @title MEVShieldAtomicRouter
 /// @notice Registers a backend-signed policy and executes its protected swap
@@ -41,6 +42,14 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
         if (msg.sender != owner) revert Unauthorized();
         if (trustedHook != address(0)) revert HookAlreadyConfigured();
         if (hook == address(0) || hook.code.length == 0) revert InvalidHook();
+
+        MEVShieldHook hookContract = MEVShieldHook(hook);
+        if (
+            hookContract.trustedRouter() != address(this)
+                || address(hookContract.authorization()) != address(policyAuthorization)
+                || address(hookContract.poolManager()) != address(poolManager)
+        ) revert InvalidHook();
+
         trustedHook = hook;
     }
 
