@@ -17,8 +17,13 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
     using PoolIdLibrary for PoolKey;
 
     PolicyAuthorization public immutable policyAuthorization;
+    address public immutable owner;
+    address public trustedHook;
 
     error InvalidAuthorization();
+    error Unauthorized();
+    error HookAlreadyConfigured();
+    error InvalidHook();
 
     constructor(IPoolManager poolManager_, PolicyAuthorization authorization_)
         MEVShieldRouter(poolManager_)
@@ -27,6 +32,16 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
             revert InvalidAuthorization();
         }
         policyAuthorization = authorization_;
+        owner = msg.sender;
+    }
+
+    /// @notice Bind this router to the one hook deployed with it.
+    /// @dev Must be configured once after CREATE2 hook deployment and before pool use.
+    function setTrustedHook(address hook) external {
+        if (msg.sender != owner) revert Unauthorized();
+        if (trustedHook != address(0)) revert HookAlreadyConfigured();
+        if (hook == address(0) || hook.code.length == 0) revert InvalidHook();
+        trustedHook = hook;
     }
 
     /// @notice Register the signed policy and execute the matching swap atomically.
@@ -42,6 +57,7 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
         address recipient
     ) external payable returns (BalanceDelta delta) {
         if (recipient == address(0) || recipient != msg.sender) revert InvalidRecipient();
+        if (trustedHook == address(0) || address(key.hooks) != trustedHook) revert InvalidHook();
 
         (Policy memory policy, bytes memory signature,,) =
             abi.decode(hookData, (Policy, bytes, uint256, uint256));
