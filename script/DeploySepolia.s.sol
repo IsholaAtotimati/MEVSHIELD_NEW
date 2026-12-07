@@ -11,7 +11,7 @@ import {PolicyRegistry} from "../src/PolicyRegistry.sol";
 import {PolicyVerifier} from "../src/PolicyVerifier.sol";
 import {PolicyAuthorization} from "../src/PolicyAuthorization.sol";
 import {MEVShieldHook} from "../src/MEVShieldHook.sol";
-import {MEVShieldRouter} from "../src/MEVShieldRouter.sol";
+import {MEVShieldAtomicRouter} from "../src/MEVShieldAtomicRouter.sol";
 
 contract DeploySepolia is Script {
     // SIGNER_PRIVATE_KEY defaults to DEPLOYER_PRIVATE_KEY when not provided.
@@ -68,7 +68,7 @@ contract DeploySepolia is Script {
         PolicyRegistry(info.registry).setAuthorizedConsumer(info.authorization);
 
         // Deploy the router first because the hook trusts this address immutably.
-        info.router = address(new MEVShieldRouter(IPoolManager(info.manager)));
+        info.router = address(new MEVShieldAtomicRouter(IPoolManager(info.manager), PolicyAuthorization(info.authorization)));
 
         (info.hook, info.salt) = _deployHook(info.manager, info.authorization, info.router);
         PolicyAuthorization(info.authorization).setAuthorizedHook(info.hook);
