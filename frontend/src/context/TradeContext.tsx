@@ -49,7 +49,7 @@ function hasValidPolicyBounds(
   nowMs: number,
 ): boolean {
   return Boolean(
-    policy?.registered &&
+    policy !== null &&
       isDecimalString(policy.policy.maxLoss) &&
       isDecimalString(policy.policy.maxFee) &&
       isPositiveDecimalString(policy.policy.minAmountOut) &&
