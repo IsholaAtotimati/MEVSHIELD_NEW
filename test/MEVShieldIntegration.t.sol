@@ -87,6 +87,7 @@ contract MEVShieldIntegrationTest is Deployers {
 
         hook = MEVShieldHook(hookAddress);
         authorization.setAuthorizedHook(hookAddress);
+        mevShieldRouter.setTrustedHook(hookAddress);
 
         /*
          * ------------------------------------------------------------
@@ -387,8 +388,8 @@ contract MEVShieldIntegrationTest is Deployers {
 
         address attacker = makeAddr("attacker");
 
-        vm.prank(attacker);
         vm.expectRevert(MEVShieldRouter.UnauthorizedTrader.selector);
+        vm.prank(attacker);
         mevShieldRouter.executeSwap(key, params, hookData, attacker);
 
         assertFalse(registry.isConsumed(policy.trader, policy.nonce));
