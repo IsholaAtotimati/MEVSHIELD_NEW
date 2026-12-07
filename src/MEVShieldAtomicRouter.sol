@@ -96,7 +96,7 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
         // This call verifies the EIP-712 signature and registers the policy.
         // The subsequent swap consumes it in the hook. Both state transitions
         // are reverted if any later operation in this transaction fails.
-        policyAuthorization.registerPolicy(signedPolicy, signature);
+        policyAuthorization.registerPolicyForExecution(signedPolicy, signature);
 
         return _executeSwap(key, params, hookData, recipient, msg.sender, msg.value);
     }
