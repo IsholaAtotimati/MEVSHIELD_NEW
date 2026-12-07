@@ -100,8 +100,7 @@ contract MEVShieldRouter is IUnlockCallback {
             revert InvalidMinimumOutput();
         }
 
-        bytes memory result =
-            poolManager.unlock(abi.encode(payer, recipient, key, params, hookData, nativeBudget));
+        bytes memory result = poolManager.unlock(abi.encode(payer, recipient, key, params, hookData, nativeBudget));
 
         uint256 nativeSpent;
         (delta, nativeSpent) = abi.decode(result, (BalanceDelta, uint256));
