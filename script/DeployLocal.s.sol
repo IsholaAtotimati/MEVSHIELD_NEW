@@ -64,9 +64,8 @@ contract DeployLocal is Script {
         PolicyRegistry(info.registry).setAuthorizedConsumer(info.authorization);
 
         // Deploy the router first because the hook trusts this address immutably.
-        info.router = address(
-            new MEVShieldAtomicRouter(IPoolManager(info.manager), PolicyAuthorization(info.authorization))
-        );
+        info.router =
+            address(new MEVShieldAtomicRouter(IPoolManager(info.manager), PolicyAuthorization(info.authorization)));
 
         (info.hook, info.salt) = _deployHook(info.manager, info.authorization, info.router);
         PolicyAuthorization(info.authorization).setAuthorizedHook(info.hook);
