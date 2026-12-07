@@ -22,13 +22,10 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
     address public trustedHook;
 
     error InvalidAuthorization();
-    error Unauthorized();
     error HookAlreadyConfigured();
     error InvalidHook();
 
-    constructor(IPoolManager poolManager_, PolicyAuthorization authorization_)
-        MEVShieldRouter(poolManager_)
-    {
+    constructor(IPoolManager poolManager_, PolicyAuthorization authorization_) MEVShieldRouter(poolManager_) {
         if (address(authorization_) == address(0) || address(authorization_).code.length == 0) {
             revert InvalidAuthorization();
         }
@@ -68,8 +65,7 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
         if (recipient == address(0) || recipient != msg.sender) revert InvalidRecipient();
         if (trustedHook == address(0) || address(key.hooks) != trustedHook) revert InvalidHook();
 
-        (Policy memory policy, bytes memory signature,,) =
-            abi.decode(hookData, (Policy, bytes, uint256, uint256));
+        (Policy memory policy, bytes memory signature,,) = abi.decode(hookData, (Policy, bytes, uint256, uint256));
 
         if (policy.trader != msg.sender) revert UnauthorizedTrader();
         if (
