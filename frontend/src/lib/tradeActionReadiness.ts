@@ -17,7 +17,7 @@ type TradeActionReadinessInput = {
   walletConnected: boolean;
   walletChainId: number | null;
   requiredChainId: number;
-  policyRegistered: boolean;
+  policyPrepared: boolean;
   canExecute: boolean;
   executionReasons: string[];
 };
@@ -74,7 +74,7 @@ export function resolveTradeActionReadiness(
     }
   }
   if (input.primaryStep === "done") {
-    primaryReasons.push("Policy already registered. Use Execute protected swap.");
+    primaryReasons.push("Policy signed and ready. Use Execute protected swap.");
   }
 
   const executionReasons = [...input.executionReasons];
@@ -93,8 +93,8 @@ export function resolveTradeActionReadiness(
   if (input.backendHealthState === "ok" && input.backendDemoMode) {
     executionReasons.push("Backend demo mode is enabled; protected execution is blocked.");
   }
-  if (!input.policyRegistered) {
-    executionReasons.push("Policy registration is not confirmed on-chain.");
+  if (!input.policyPrepared) {
+    executionReasons.push("Sign a policy before executing the protected swap.");
   }
   if (!input.canExecute && executionReasons.length === 0) {
     executionReasons.push("Protected execution checks are not complete.");
