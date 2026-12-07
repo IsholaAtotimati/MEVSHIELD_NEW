@@ -93,7 +93,7 @@ export default function PoliciesPage() {
               label="State"
               tone={activePolicy.registered ? "gain" : "neutral"}
             >
-              {activePolicy.registered ? "registered" : "pending"}
+              {activePolicy.registered ? "registered" : "signed · awaiting execution"}
             </StatLine>
             <StatLine label="Nonce" mono>
               {activePolicy.policy.nonce}
