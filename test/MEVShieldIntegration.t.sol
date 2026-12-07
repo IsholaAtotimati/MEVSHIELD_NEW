@@ -818,8 +818,8 @@ contract MEVShieldIntegrationTest is Deployers {
         });
 
         address attacker = makeAddr("atomic-attacker");
-        vm.prank(attacker);
         vm.expectRevert(MEVShieldRouter.UnauthorizedTrader.selector);
+        vm.prank(attacker);
         mevShieldRouter.executeSwapWithPolicy(key, params, hookData, attacker);
 
         assertFalse(registry.isRegistered(policy.trader, policy.nonce));
