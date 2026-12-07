@@ -161,7 +161,7 @@ function useTradeState() {
     wallet.account,
     inputTokenAddress,
     CONTRACTS.mevShieldRouter,
-    policyHook.policy?.registered === true,
+    policyHook.policy !== null,
   );
   const policyExecutionReasons = getPolicyExecutionIssues({
     policy: policyHook.policy,
@@ -227,7 +227,7 @@ function useTradeState() {
             ...(baseSwapReadiness?.reasons ?? []),
           ],
         };
-  if (policyHook.policy?.registered) {
+  if (policyHook.policy) {
     swapReadiness.executionReasons = [
       ...swapReadiness.reasons,
       ...policyExecutionReasons,
@@ -235,13 +235,13 @@ function useTradeState() {
   }
   if (quoteHook.backendConfigError) {
     swapReadiness.reasons.push(quoteHook.backendConfigError);
-    if (policyHook.policy?.registered) {
+    if (policyHook.policy) {
       swapReadiness.executionReasons.push(quoteHook.backendConfigError);
     }
   }
   if (backend.healthState === "failed" && backend.healthError) {
     swapReadiness.reasons.push(backend.healthError);
-    if (policyHook.policy?.registered) {
+    if (policyHook.policy) {
       swapReadiness.executionReasons.push(backend.healthError);
     }
   } else if (backend.healthState === "checking") {
@@ -265,7 +265,7 @@ function useTradeState() {
   if (quoteHook.quoteError && !quoteIsFresh) {
     const reason = `Live quote unavailable: ${quoteHook.quoteError}`;
     swapReadiness.reasons.push(reason);
-    if (policyHook.policy?.registered) {
+    if (policyHook.policy) {
       swapReadiness.executionReasons.push(reason);
     }
   }
