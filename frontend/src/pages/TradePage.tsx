@@ -73,7 +73,7 @@ export default function TradePage() {
     policy.riskPreview.outputToken === outputToken &&
     policy.riskPreview.zeroForOne === zeroForOne;
 
-  const primaryStep: "check" | "sign" | "done" = policy.policy?.registered
+  const primaryStep: "check" | "sign" | "done" = policy.policy
     ? "done"
     : riskMatchesInputs
       ? "sign"
@@ -102,7 +102,7 @@ export default function TradePage() {
     walletConnected: trade.wallet.account !== null,
     walletChainId: trade.wallet.chainId,
     requiredChainId: CHAIN_ID,
-    policyRegistered: Boolean(policy.policy?.registered),
+    policyPrepared: Boolean(policy.policy),
     canExecute: swapReadiness.canExecute,
     executionReasons: swapReadiness.executionReasons,
   });
@@ -146,7 +146,7 @@ export default function TradePage() {
     }
   }
   const lifecycleQuoted = quoteIsFresh;
-  const lifecycleRegistered = Boolean(policy.policy?.registered);
+  const lifecycleRegistered = Boolean(execution.execution);
   const lifecycleExecuted = Boolean(execution.execution);
 
   const phase = resolveShieldPhase({
@@ -410,7 +410,7 @@ export default function TradePage() {
                 Switch wallet to Sepolia
               </Button>
             )}
-          {policy.policy?.registered &&
+          {policy.policy &&
             !READ_ONLY_DEMO_MODE &&
             tokenApprovalRequired && (
               <Button
@@ -424,7 +424,7 @@ export default function TradePage() {
                   : `Approve ${SWAP_TOKENS[inputToken].poolSymbol} for swap`}
               </Button>
             )}
-          {policy.policy?.registered && !READ_ONLY_DEMO_MODE && (
+          {policy.policy && !READ_ONLY_DEMO_MODE && (
             <Button
               variant="primary"
               wide
@@ -451,7 +451,7 @@ export default function TradePage() {
             </RiskCallout>
           </div>
         )}
-        {policy.policy?.registered && executionDiagnostics.length > 0 && (
+        {policy.policy && executionDiagnostics.length > 0 && (
           <div className="callout-slot" aria-live="polite">
             <RiskCallout heading="Still needed before execution">
               <ul>
@@ -486,7 +486,7 @@ export default function TradePage() {
             <div className="toggle-list">
               <ToggleRow label="Quoted" on={lifecycleQuoted} disabled />
               <ToggleRow
-                label="Policy registered"
+                label="Registered atomically"
                 on={lifecycleRegistered}
                 disabled
               />
