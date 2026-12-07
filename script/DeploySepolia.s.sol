@@ -68,7 +68,9 @@ contract DeploySepolia is Script {
         PolicyRegistry(info.registry).setAuthorizedConsumer(info.authorization);
 
         // Deploy the router first because the hook trusts this address immutably.
-        info.router = address(new MEVShieldAtomicRouter(IPoolManager(info.manager), PolicyAuthorization(info.authorization)));
+        info.router = address(
+            new MEVShieldAtomicRouter(IPoolManager(info.manager), PolicyAuthorization(info.authorization))
+        );
 
         (info.hook, info.salt) = _deployHook(info.manager, info.authorization, info.router);
         PolicyAuthorization(info.authorization).setAuthorizedHook(info.hook);
@@ -160,7 +162,7 @@ contract DeploySepolia is Script {
         console2.log("PolicyVerifier:", info.verifier);
         console2.log("PolicyAuthorization:", info.authorization);
         console2.log("MEVShieldHook:", info.hook);
-        console2.log("MEVShieldRouter:", info.router);
+        console2.log("MEVShieldAtomicRouter:", info.router);
         console2.log("AuthorizedSigner:", info.signer);
         console2.log("AuthorizedRegistrar:", info.authorization);
         console2.log("AuthorizedConsumer:", info.authorization);
