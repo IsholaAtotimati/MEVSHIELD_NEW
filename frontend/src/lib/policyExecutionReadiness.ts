@@ -67,7 +67,7 @@ export function getPolicyExecutionIssues(
     input.account &&
     policy.policy.trader.toLowerCase() !== input.account.toLowerCase()
   ) {
-    issues.push("Connect the wallet that registered this policy.");
+    issues.push("Connect the wallet that signed this policy.");
   }
   if (!input.quoteIsFresh || input.quote.status !== "available") {
     issues.push("A fresh protected-pool quote is required before execution.");
