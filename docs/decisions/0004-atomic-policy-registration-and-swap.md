@@ -17,11 +17,11 @@ Add `MEVShieldAtomicRouter`, inheriting the existing router execution implementa
 1. Requires the caller to be both the signed policy trader and the output recipient.
 2. Requires the signed pool ID, direction, amount, price limit and non-zero minimum output to match the call.
 3. Requires the pool key's hook address to equal the router's one-time configured trusted hook.
-4. Calls `PolicyAuthorization.registerPolicy`, which verifies the EIP-712 signature and writes the registry record.
+4. Calls `PolicyAuthorization.registerPolicyForExecution`, which verifies the EIP-712 signature and ensures the exact record is registered. This operation is idempotent for an exact match, so copying the signature and registering it first cannot grief the atomic execution. Conflicting pre-registrations are rejected.
 5. Executes the existing PoolManager unlock/swap/settle path. The hook verifies the same signed policy and consumes its nonce.
 6. Enforces the realized minimum output before settlement completes.
 
-The old `MEVShieldRouter.executeSwap` remains for compatibility. The new UI must use only `executeSwapWithPolicy` after the new deployment is verified.
+The old `PolicyAuthorization.registerPolicy` and `MEVShieldRouter.executeSwap` remain for compatibility. The new UI must use only `executeSwapWithPolicy` after the new deployment is verified.
 
 ## Atomicity
 
