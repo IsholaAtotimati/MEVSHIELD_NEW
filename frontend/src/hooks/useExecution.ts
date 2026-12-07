@@ -436,7 +436,7 @@ export function useExecution(args: UseExecutionArgs) {
       const txHash = await walletClient.writeContract({
         address: CONTRACTS.mevShieldRouter,
         abi: mevShieldRouterAbi,
-        functionName: "executeSwap",
+        functionName: "executeSwapWithPolicy",
         args: swapArgs,
         gas: gasLimit,
         account: payer,
