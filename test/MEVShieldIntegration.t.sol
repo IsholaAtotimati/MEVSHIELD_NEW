@@ -19,6 +19,7 @@ import {PolicyRegistry} from "../src/PolicyRegistry.sol";
 import {PolicyVerifier} from "../src/PolicyVerifier.sol";
 import {PolicyAuthorization} from "../src/PolicyAuthorization.sol";
 import {MEVShieldRouter} from "../src/MEVShieldRouter.sol";
+import {MEVShieldAtomicRouter} from "../src/MEVShieldAtomicRouter.sol";
 
 contract MEVShieldIntegrationTest is Deployers {
     using PoolIdLibrary for PoolKey;
@@ -26,7 +27,7 @@ contract MEVShieldIntegrationTest is Deployers {
     PolicyRegistry internal registry;
     PolicyVerifier internal verifier;
     PolicyAuthorization internal authorization;
-    MEVShieldRouter internal mevShieldRouter;
+    MEVShieldAtomicRouter internal mevShieldRouter;
 
     MEVShieldHook internal implementation;
     MEVShieldHook internal hook;
@@ -53,7 +54,7 @@ contract MEVShieldIntegrationTest is Deployers {
         registry.setAuthorizedRegistrar(address(this));
         verifier = new PolicyVerifier();
         authorization = new PolicyAuthorization(address(registry), address(verifier));
-        mevShieldRouter = new MEVShieldRouter(manager);
+        mevShieldRouter = new MEVShieldAtomicRouter(manager, authorization);
 
         signer = vm.addr(signerPrivateKey);
 
@@ -753,4 +754,75 @@ contract MEVShieldIntegrationTest is Deployers {
         assertFalse(registry.isConsumed(policy.trader, policy.nonce));
         assertEq(address(mevShieldRouter).balance, 0);
     }
+
+    function test_AtomicRouterRegistersAndConsumesPolicyInOneSwapTransaction() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        bytes memory signature = _signPolicy(policy);
+        bytes memory hookData = abi.encode(policy, signature, policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        IERC20Minimal(Currency.unwrap(key.currency0)).approve(address(mevShieldRouter), type(uint256).max);
+        assertFalse(registry.isRegistered(policy.trader, policy.nonce));
+        assertFalse(registry.isConsumed(policy.trader, policy.nonce));
+
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertTrue(registry.isRegistered(policy.trader, policy.nonce));
+        assertTrue(registry.isConsumed(policy.trader, policy.nonce));
+    }
+
+    function test_AtomicRouterRollsBackRegistrationAndConsumptionWhenSwapReverts() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        policy.nonce = 101;
+        policy.minAmountOut = type(uint128).max;
+
+        bytes memory signature = _signPolicy(policy);
+        bytes memory hookData = abi.encode(policy, signature, policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        IERC20Minimal(Currency.unwrap(key.currency0)).approve(address(mevShieldRouter), type(uint256).max);
+        uint256 inputBefore = key.currency0.balanceOf(address(this));
+        uint256 outputBefore = key.currency1.balanceOf(address(this));
+
+        vm.expectPartialRevert(MEVShieldRouter.MinimumOutputNotMet.selector);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertFalse(registry.isRegistered(policy.trader, policy.nonce));
+        assertFalse(registry.isConsumed(policy.trader, policy.nonce));
+        assertEq(key.currency0.balanceOf(address(this)), inputBefore);
+        assertEq(key.currency1.balanceOf(address(this)), outputBefore);
+    }
+
+    function test_AtomicRouterRejectsAnotherWalletBeforeRegisteringPolicy() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        bytes memory hookData = abi.encode(policy, _signPolicy(policy), policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        address attacker = makeAddr("atomic-attacker");
+        vm.prank(attacker);
+        vm.expectRevert(MEVShieldRouter.UnauthorizedTrader.selector);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, attacker);
+
+        assertFalse(registry.isRegistered(policy.trader, policy.nonce));
+        assertFalse(registry.isConsumed(policy.trader, policy.nonce));
+    }
+
 }
