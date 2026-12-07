@@ -51,6 +51,40 @@ contract PolicyAuthorization {
         );
     }
 
+    /// @notice Verify and ensure a signed policy is registered for atomic execution.
+    /// @dev Idempotent only for an exact match. This prevents a copied signature
+    ///      from being registered in a separate transaction to grief the atomic call.
+    function registerPolicyForExecution(PolicyVerifier.Policy calldata policy, bytes calldata signature)
+        external
+        returns (bytes32 policyId)
+    {
+        verifier.verifyPolicy(policy, signature);
+        policyId = keccak256(abi.encode(policy.poolId, policy.trader, policy.nonce));
+
+        if (registry.isRegistered(policy.trader, policy.nonce)) {
+            PolicyRegistry.Policy memory registered = registry.getPolicy(policyId);
+            if (
+                registered.poolId != policy.poolId || registered.trader != policy.trader
+                    || registered.nonce != policy.nonce || registered.expiry != policy.expiry
+                    || registered.maxLoss != policy.maxLoss || registered.maxFee != policy.maxFee
+                    || registered.minAmountOut != policy.minAmountOut
+            ) {
+                revert PolicyMismatch();
+            }
+            return policyId;
+        }
+
+        return registry.registerPolicy(
+            policy.poolId,
+            policy.trader,
+            policy.nonce,
+            policy.expiry,
+            policy.maxLoss,
+            policy.maxFee,
+            policy.minAmountOut
+        );
+    }
+
     function authorize(PolicyVerifier.Policy calldata policy, bytes calldata signature)
         external
         returns (bytes32 policyId)
