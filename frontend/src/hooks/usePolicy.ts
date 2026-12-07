@@ -16,8 +16,7 @@ import {
   type TokenSymbol,
 } from "../config/swapPool";
 import { parsePolicyResponseBody, parseRiskPreviewBody, apiErrorMessage } from "../lib/apiValidation";
-import { CONTRACTS } from "../lib/contracts";
-import { erc20Abi, policyAuthorizationAbi, policyRegistryAbi } from "../lib/abis";
+import { erc20Abi } from "../lib/abis";
 import { shortAddress } from "../lib/format";
 import {
   calculateMinimumOutput,
@@ -32,8 +31,6 @@ import {
 import { createRequestId, logFrontend, safeError } from "../lib/observability";
 import { readRegisteredPolicy } from "../lib/policyReads";
 import { policyResponseMatchesExpected } from "../lib/policyMatch";
-import { appendActivity } from "../lib/activityStorage";
-import { reportTransactionEvent } from "../lib/telemetry";
 import { authenticateWallet } from "../lib/auth";
 import type { PolicyResponse, RiskPreviewResult } from "../lib/types";
 import { getWalletClient, publicClient } from "../lib/viem";
@@ -284,7 +281,6 @@ export function usePolicy(args: UsePolicyArgs) {
         : "Calculating risk and requesting policy...",
     );
 
-    let registrationTxHash: Hex | undefined;
     let signingQuote = protectedQuote;
 
     try {
@@ -534,96 +530,20 @@ export function usePolicy(args: UsePolicyArgs) {
       }
       result.requestId = requestId;
 
-      setActionStatus("Approve the policy registration in your wallet...");
-
-      registrationTxHash = await walletClient.writeContract({
-        address: CONTRACTS.policyAuthorization,
-        abi: policyAuthorizationAbi,
-        functionName: "registerPolicy",
-        args: [
-          {
-            poolId: result.policy.poolId as Hex,
-            trader: result.policy.trader as Address,
-            nonce: BigInt(result.policy.nonce),
-            expiry: BigInt(result.policy.expiry),
-            maxLoss: BigInt(result.policy.maxLoss),
-            maxFee: BigInt(result.policy.maxFee),
-            zeroForOne: result.policy.zeroForOne,
-            amountSpecified: BigInt(result.policy.amountSpecified),
-            sqrtPriceLimitX96: BigInt(result.policy.sqrtPriceLimitX96),
-            minAmountOut: BigInt(result.policy.minAmountOut),
-          },
-          result.signature as Hex,
-        ],
-        account: connectedAccount,
-      });
-      logFrontend("transaction_submitted", {
-        requestId,
-        txHash: registrationTxHash,
-        transactionType: "policy_registration",
-      });
-      await reportTransactionEvent(requestId, "policy_registration_submitted", {
-        txHash: registrationTxHash,
-        nonce: result.policy.nonce,
-      });
-
-      setActionStatus("Waiting for policy registration confirmation...");
-      const registrationReceipt = await publicClient.waitForTransactionReceipt({
-        hash: registrationTxHash,
-      });
-      logFrontend("transaction_confirmed", {
-        requestId,
-        txHash: registrationTxHash,
-        blockNumber: registrationReceipt.blockNumber.toString(),
-        status: registrationReceipt.status,
-        gasUsed: registrationReceipt.gasUsed.toString(),
-        transactionType: "policy_registration",
-      });
-      if (registrationReceipt.status !== "success") {
-        throw new Error("Policy registration transaction failed.");
-      }
-
-      const registered = await publicClient.readContract({
-        address: CONTRACTS.policyRegistry,
-        abi: policyRegistryAbi,
-        functionName: "isRegistered",
-        args: [result.policy.trader as Address, BigInt(result.policy.nonce)],
-      });
-
-      if (!registered) {
-        throw new Error("Policy registration was not confirmed on-chain.");
-      }
-
       setPolicy({
         ...result,
         requestId,
-        txHash: registrationTxHash,
-        registered,
+        registered: false,
       });
       setPolicyId(result.policyId as Hex);
-      appendActivity({
-        id: `${registrationTxHash}-reg`,
-        time: Date.now(),
-        pair: `${SWAP_TOKENS[inputToken].poolSymbol} / ${SWAP_TOKENS[outputToken].poolSymbol}`,
-        amountIn: amountBaseUnits.toString(),
-        amountOut: "—",
-        minAmountOut: result.policy.minAmountOut,
-        status: "registered",
-        txHash: registrationTxHash,
-        policyId: result.policyId as Hex,
-      });
-      setActionStatus("Policy signed and registered on-chain.");
+      setActionStatus(
+        "Policy signed and ready. Execute the protected swap to register the policy and consume it atomically.",
+      );
     } catch (error) {
       console.error(error);
-      logFrontend("transaction_failed", {
+      logFrontend("policy_preparation_failed", {
         requestId,
-        txHash: registrationTxHash,
         ...safeError(error),
-        transactionType: "policy_registration",
-      });
-      await reportTransactionEvent(requestId, "policy_registration_failed", {
-        txHash: registrationTxHash,
-        error,
       });
       setActionStatus(
         error instanceof Error ? error.message : "Could not create policy.",
