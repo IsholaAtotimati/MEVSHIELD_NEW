@@ -826,7 +826,6 @@ contract MEVShieldIntegrationTest is Deployers {
         assertFalse(registry.isConsumed(policy.trader, policy.nonce));
     }
 
-
     function test_AtomicRouterContinuesWhenExactPolicyWasRegisteredFirst() public {
         registry.setAuthorizedRegistrar(address(authorization));
 
@@ -895,5 +894,4 @@ contract MEVShieldIntegrationTest is Deployers {
         assertTrue(registry.isRegistered(policy.trader, policy.nonce));
         assertFalse(registry.isConsumed(policy.trader, policy.nonce));
     }
-
 }
