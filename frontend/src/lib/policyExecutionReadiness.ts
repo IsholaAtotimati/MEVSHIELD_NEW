@@ -6,7 +6,7 @@ import { hasSufficientAllowance } from "./allowance.ts";
 
 export const INPUT_TOKEN_ALLOWANCE_REQUIRED =
   "Input-token allowance is below the exact swap amount. Approve the token before execution.";
-export const REGISTERED_POLICY_BOUNDS_UNVERIFIED =
+export const SIGNED_POLICY_BOUNDS_UNVERIFIED =
   "Signed policy bounds are not verified.";
 
 export function canApproveInputToken(executionIssues: string[]): boolean {
@@ -15,7 +15,7 @@ export function canApproveInputToken(executionIssues: string[]): boolean {
     executionIssues.every(
       (issue) =>
         issue === INPUT_TOKEN_ALLOWANCE_REQUIRED ||
-        issue === REGISTERED_POLICY_BOUNDS_UNVERIFIED,
+        issue === SIGNED_POLICY_BOUNDS_UNVERIFIED,
     )
   );
 }
