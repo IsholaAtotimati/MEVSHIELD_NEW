@@ -396,7 +396,7 @@ export default function TradePage() {
                     : "Check protection"
                 : policy.isCreatingPolicy
                   ? "Signing policy..."
-                  : "Sign and register policy"}
+                  : "Sign policy"}
             </Button>
           )}
           {trade.wallet.account !== null &&
@@ -561,9 +561,9 @@ export default function TradePage() {
         {policy.policy && (
           <>
             <p className="note">
-              The policy is registered on-chain. The swap itself follows.
+              The policy is signed off-chain. Registration and execution happen together in one transaction.
             </p>
-            <PolicyBox title="Registered policy">
+            <PolicyBox title="Signed policy">
               <StatLine label="poolId" mono>
                 {shortAddress(policy.policy.policy.poolId)}
               </StatLine>
@@ -618,10 +618,10 @@ export default function TradePage() {
                 SWAP_TOKENS[outputToken].poolSymbol,
               )}
               detail={shortAddress(execution.execution.txHash)}
-              note="The floor the registered policy guaranteed. Compare it with the balance that actually arrived in the wallet. Sepolia test tokens, so no USD value is shown."
+              note="The floor the signed policy guaranteed. Compare it with the balance that actually arrived in the wallet. Sepolia test tokens, so no USD value is shown."
             />
             <StatLine label="Policy status" tone="gain">
-              registered and executed
+              signed, registered atomically and executed
             </StatLine>
             <StatLine label="Policy ID" mono>
               {shortAddress(execution.execution.policyId)}
