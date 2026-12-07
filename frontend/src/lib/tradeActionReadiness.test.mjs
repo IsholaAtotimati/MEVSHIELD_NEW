@@ -20,7 +20,7 @@ const ready = {
   walletConnected: true,
   walletChainId: 11155111,
   requiredChainId: 11155111,
-  policyRegistered: true,
+  policyPrepared: true,
   canExecute: true,
   executionReasons: [],
 };
@@ -70,20 +70,20 @@ test("quote, deployment, and backend failures are surfaced as signing blockers",
   assert.match(offline.primaryReasons.join(" "), /VITE_API_URL/);
 });
 
-test("execution requires fresh readiness, a registered policy, and Sepolia wallet", () => {
+test("execution requires fresh readiness, a signed policy, and Sepolia wallet", () => {
   const expired = resolveTradeActionReadiness({
     ...ready,
-    executionReasons: ["Policy expired. Create and register a new policy."],
+    executionReasons: ["Policy expired. Create and sign a new policy."],
   });
   assert.equal(expired.executionDisabled, true);
   assert.match(expired.executionReasons.join(" "), /Policy expired/);
 
   const unregistered = resolveTradeActionReadiness({
     ...ready,
-    policyRegistered: false,
+    policyPrepared: false,
   });
   assert.equal(unregistered.executionDisabled, true);
-  assert.match(unregistered.executionReasons.join(" "), /registration is not confirmed/);
+  assert.match(unregistered.executionReasons.join(" "), /sign a policy before executing/);
 
   assert.equal(
     resolveTradeActionReadiness(ready).executionDisabled,
