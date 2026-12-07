@@ -72,6 +72,7 @@ contract DeploySepolia is Script {
 
         (info.hook, info.salt) = _deployHook(info.manager, info.authorization, info.router);
         PolicyAuthorization(info.authorization).setAuthorizedHook(info.hook);
+        MEVShieldAtomicRouter(payable(info.router)).setTrustedHook(info.hook);
 
         vm.stopBroadcast();
 
