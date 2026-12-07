@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canApproveInputToken, getPolicyExecutionIssues, INPUT_TOKEN_ALLOWANCE_REQUIRED, REGISTERED_POLICY_BOUNDS_UNVERIFIED } from "./policyExecutionReadiness.ts";
+import { canApproveInputToken, getPolicyExecutionIssues, INPUT_TOKEN_ALLOWANCE_REQUIRED, SIGNED_POLICY_BOUNDS_UNVERIFIED } from "./policyExecutionReadiness.ts";
 
 const valid = {
   policy: {
@@ -14,7 +14,6 @@ const valid = {
       minAmountOut: "90",
       sqrtPriceLimitX96: "123",
     },
-    registered: true,
   },
   nowMs: 1_000_000,
   poolId: `0x${"11".repeat(32)}`,
@@ -35,8 +34,9 @@ const valid = {
   allowanceError: null,
 };
 
-test("registered policy is executable only when expiry, trader, quote, and allowance match", () => {
+test("signed policy is executable only when expiry, trader, quote, and allowance match", () => {
   assert.deepEqual(getPolicyExecutionIssues(valid), []);
+  assert.match(getPolicyExecutionIssues({ ...valid, policy: null }).join(" "), /signed policy is required/i);
 
   const expired = getPolicyExecutionIssues({
     ...valid,
@@ -54,7 +54,7 @@ test("registered policy is executable only when expiry, trader, quote, and allow
     ...valid,
     account: "0x0000000000000000000000000000000000000002",
   });
-  assert.match(mismatchedWallet.join(" "), /wallet that registered/);
+  assert.match(mismatchedWallet.join(" "), /wallet that signed/);
 
   const staleQuote = getPolicyExecutionIssues({
     ...valid,
@@ -101,7 +101,7 @@ test("token approval is enabled only when insufficient allowance is the sole exe
   assert.equal(
     canApproveInputToken([
       INPUT_TOKEN_ALLOWANCE_REQUIRED,
-      REGISTERED_POLICY_BOUNDS_UNVERIFIED,
+      SIGNED_POLICY_BOUNDS_UNVERIFIED,
     ]),
     true,
   );
@@ -109,12 +109,12 @@ test("token approval is enabled only when insufficient allowance is the sole exe
   assert.equal(
     canApproveInputToken([
       INPUT_TOKEN_ALLOWANCE_REQUIRED,
-      "Registered policy does not match the fresh quote parameters.",
+      "Signed policy does not match the fresh quote parameters.",
     ]),
     false,
   );
   assert.equal(
-    canApproveInputToken([REGISTERED_POLICY_BOUNDS_UNVERIFIED]),
+    canApproveInputToken([SIGNED_POLICY_BOUNDS_UNVERIFIED]),
     false,
   );
 });
