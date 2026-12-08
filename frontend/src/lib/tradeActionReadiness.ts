@@ -14,6 +14,7 @@ type TradeActionReadinessInput = {
   backendPolicySigningEnabled: boolean;
   backendChainId: number | null;
   backendDemoMode: boolean;
+  atomicRouterVerified: boolean;
   walletConnected: boolean;
   walletChainId: number | null;
   requiredChainId: number;
@@ -54,6 +55,11 @@ export function resolveTradeActionReadiness(
     primaryReasons.push("Backend demo mode is enabled; use the genuine Deployment B backend.");
   }
   if (input.primaryStep === "sign") {
+    if (!input.atomicRouterVerified) {
+      primaryReasons.push(
+        "Atomic router deployment is not verified. Signing is disabled until the atomic router and trusted hook are configured.",
+      );
+    }
     if (input.readOnlyDemo) {
       primaryReasons.push("Policy signing is disabled in read-only demo mode.");
     }
@@ -78,6 +84,11 @@ export function resolveTradeActionReadiness(
   }
 
   const executionReasons = [...input.executionReasons];
+  if (!input.atomicRouterVerified) {
+    executionReasons.push(
+      "Atomic router deployment is not verified. Protected execution is disabled.",
+    );
+  }
   if (input.readOnlyDemo) {
     executionReasons.push("Swap execution is disabled in read-only demo mode.");
   }
