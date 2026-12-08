@@ -866,7 +866,8 @@ contract MEVShieldIntegrationTest is Deployers {
     function test_AtomicRouterRejectsConflictingPreRegisteredPolicy() public {
         MEVShieldHook.Policy memory policy = _routerPolicy();
         policy.nonce = 103;
-        MEVShieldHook.Policy memory conflicting = policy;
+        MEVShieldHook.Policy memory conflicting = _routerPolicy();
+        conflicting.nonce = 103;
         conflicting.maxLoss += 1;
 
         registry.registerPolicy(
