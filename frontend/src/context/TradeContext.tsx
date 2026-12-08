@@ -270,6 +270,15 @@ function useTradeState() {
     }
   }
 
+  // Risk preview does not depend on the atomic router, but signing and
+  // execution must never target the legacy router deployment.
+  if (!protocol.atomicRouterVerified) {
+    swapReadiness.canExecute = false;
+    swapReadiness.executionReasons.push(
+      "Atomic router deployment is not verified. Configure the deployed MEVShieldAtomicRouter and matching hook before signing or executing.",
+    );
+  }
+
   const executionHook = useExecution({
     account: wallet.account,
     setAccount: wallet.setAccount,
