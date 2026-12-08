@@ -265,15 +265,6 @@ export const mevShieldHookAbi = [
     ],
   },
   {
-    type: "function",
-    name: "trustedRouter",
-    stateMutability: "view",
-    inputs: [],
-    outputs: [
-      { name: "", type: "address" },
-    ],
-  },
-  {
     type: "event",
     name: "SwapPolicyEnforced",
     inputs: [
@@ -282,6 +273,15 @@ export const mevShieldHookAbi = [
       { name: "nonce", type: "uint256", indexed: false },
       { name: "maxLoss", type: "uint256", indexed: false },
       { name: "maxFee", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "function",
+    name: "trustedRouter",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
     ],
   },
 ] as const;
