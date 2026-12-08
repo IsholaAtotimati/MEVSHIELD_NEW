@@ -228,6 +228,23 @@ export const erc20Abi = [
   },
 ] as const;
 
+export const mevShieldAtomicRouterAbi = [
+  {
+    type: "function",
+    name: "policyAuthorization",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "trustedHook",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+] as const;
+
 export const mevShieldHookAbi = [
   {
     type: "function",
@@ -241,6 +258,15 @@ export const mevShieldHookAbi = [
   {
     type: "function",
     name: "authorization",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "trustedRouter",
     stateMutability: "view",
     inputs: [],
     outputs: [
