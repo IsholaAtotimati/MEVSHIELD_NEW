@@ -44,6 +44,7 @@ contract MEVShieldAtomicRouter is MEVShieldRouter {
         if (
             hookContract.trustedRouter() != address(this)
                 || address(hookContract.authorization()) != address(policyAuthorization)
+                || hookContract.authorization().authorizedHook() != hook
                 || address(hookContract.poolManager()) != address(poolManager)
         ) revert InvalidHook();
 
