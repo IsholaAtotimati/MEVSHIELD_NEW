@@ -890,9 +890,8 @@ contract MEVShieldIntegrationTest is Deployers {
         );
 
         bytes memory executionSignature = _signPolicy(executionPolicy);
-        bytes memory hookData = abi.encode(
-            executionPolicy, executionSignature, executionPolicy.maxLoss, executionPolicy.maxFee
-        );
+        bytes memory hookData =
+            abi.encode(executionPolicy, executionSignature, executionPolicy.maxLoss, executionPolicy.maxFee);
         IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
             zeroForOne: executionPolicy.zeroForOne,
             amountSpecified: executionPolicy.amountSpecified,
