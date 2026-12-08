@@ -14,9 +14,10 @@ function position(source, fragment) {
   return index;
 }
 
-test("policy registration does not require or submit ERC-20 approval", () => {
+test("policy preparation does not register on-chain or submit ERC-20 approval", () => {
   assert.equal(policySource.includes('functionName: "allowance"'), false);
   assert.equal(policySource.includes('functionName: "approve"'), false);
+  assert.equal(policySource.includes('functionName: "registerPolicy"'), false);
 
   const balanceRead = position(policySource, 'functionName: "balanceOf"');
   const authentication = position(
@@ -24,17 +25,13 @@ test("policy registration does not require or submit ERC-20 approval", () => {
     "await authenticateWallet(walletClient, connectedAccount)",
   );
   const policyRequest = position(policySource, 'fetch(`${BACKEND_URL}/policy`');
-  const registration = position(policySource, 'functionName: "registerPolicy"');
-  const quoteWindowChecks = [
-    ...policySource.matchAll(/hasSufficientQuoteWindow\(/g),
-  ].map((match) => match.index);
 
   assert.ok(balanceRead < authentication);
   assert.ok(authentication < policyRequest);
-  assert.ok(policyRequest < registration);
-  assert.ok(quoteWindowChecks.length >= 3);
+  assert.ok([...policySource.matchAll(/hasSufficientQuoteWindow\(/g)].length >= 3);
   assert.ok(policySource.includes("quoteId: signingQuote.quoteId"));
   assert.match(policySource, /signingQuote = refreshedQuote/);
+  assert.match(policySource, /registered: false/);
 });
 
 test("token approval is a separate execution-preparation action and never auto-executes", () => {
@@ -46,15 +43,16 @@ test("token approval is a separate execution-preparation action and never auto-e
   assert.match(approvalSource, /approvalReceipt.status !== "success"/);
   assert.match(approvalSource, /confirmedAllowance/);
   assert.ok(approvalSource.includes("refreshAllowance()"));
-  assert.doesNotMatch(approvalSource, /functionName: "executeSwap"/);
+  assert.doesNotMatch(approvalSource, /functionName: "executeSwap/);
 
   const swapSource = executionSource.slice(executionStart);
   assert.doesNotMatch(swapSource, /functionName: "approve"/);
   assert.match(swapSource, /Input-token approval is required before executing the protected swap/);
+  assert.match(swapSource, /functionName: "executeSwapWithPolicy"/);
   assert.match(swapSource, /estimateContractGas/);
 });
 
-test("failed approval and registration stop before later lifecycle steps", () => {
+test("failed approval stops before confirmation and signed policy is only stored after validation", () => {
   const approvalFailure = position(
     executionSource,
     'throw new Error("Input-token approval transaction failed.")',
@@ -63,14 +61,12 @@ test("failed approval and registration stop before later lifecycle steps", () =>
     executionSource,
     "const confirmedAllowance = await publicClient.readContract",
   );
-  const registrationFailure = position(
-    policySource,
-    'throw new Error("Policy registration transaction failed.")',
-  );
+  const responseValidation = position(policySource, "if (!result) {");
   const policyState = position(policySource, "setPolicy({");
 
   assert.ok(approvalFailure < approvalConfirmation);
-  assert.ok(registrationFailure < policyState);
+  assert.ok(responseValidation < policyState);
+  assert.doesNotMatch(policySource, /Policy registration transaction failed/);
 });
 
 test("frontend lifecycle contains no Deployment A address or fallback", () => {
