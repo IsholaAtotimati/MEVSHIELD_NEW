@@ -863,6 +863,57 @@ contract MEVShieldIntegrationTest is Deployers {
         assertTrue(registry.isConsumed(policy.trader, policy.nonce));
     }
 
+    function test_AtomicRouterRejectsPreRegisteredPolicyWithDifferentSwapParameters() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory registeredPolicy = _routerPolicy();
+        registeredPolicy.nonce = 104;
+        MEVShieldHook.Policy memory executionPolicy = _routerPolicy();
+        executionPolicy.nonce = 104;
+        executionPolicy.amountSpecified = registeredPolicy.amountSpecified - 1;
+
+        bytes memory registeredSignature = _signPolicy(registeredPolicy);
+        authorization.registerPolicy(
+            PolicyVerifier.Policy({
+                poolId: registeredPolicy.poolId,
+                trader: registeredPolicy.trader,
+                nonce: registeredPolicy.nonce,
+                expiry: registeredPolicy.expiry,
+                maxLoss: registeredPolicy.maxLoss,
+                maxFee: registeredPolicy.maxFee,
+                zeroForOne: registeredPolicy.zeroForOne,
+                amountSpecified: registeredPolicy.amountSpecified,
+                sqrtPriceLimitX96: registeredPolicy.sqrtPriceLimitX96,
+                minAmountOut: registeredPolicy.minAmountOut
+            }),
+            registeredSignature
+        );
+
+        bytes memory executionSignature = _signPolicy(executionPolicy);
+        bytes memory hookData = abi.encode(
+            executionPolicy, executionSignature, executionPolicy.maxLoss, executionPolicy.maxFee
+        );
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: executionPolicy.zeroForOne,
+            amountSpecified: executionPolicy.amountSpecified,
+            sqrtPriceLimitX96: executionPolicy.sqrtPriceLimitX96
+        });
+
+        vm.expectRevert(PolicyAuthorization.PolicyMismatch.selector);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertTrue(registry.isRegistered(executionPolicy.trader, executionPolicy.nonce));
+        assertFalse(registry.isConsumed(executionPolicy.trader, executionPolicy.nonce));
+    }
+
+    function test_AtomicRouterRejectsHookNotAuthorizedByPolicyAuthorization() public {
+        MEVShieldAtomicRouter candidateRouter = new MEVShieldAtomicRouter(manager, authorization);
+        MEVShieldHook mismatchedHook = new MEVShieldHook(manager, authorization, address(candidateRouter));
+
+        vm.expectRevert(MEVShieldAtomicRouter.InvalidHook.selector);
+        candidateRouter.setTrustedHook(address(mismatchedHook));
+    }
+
     function test_AtomicRouterRejectsConflictingPreRegisteredPolicy() public {
         MEVShieldHook.Policy memory policy = _routerPolicy();
         policy.nonce = 103;
