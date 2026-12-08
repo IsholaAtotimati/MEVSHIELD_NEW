@@ -93,6 +93,13 @@ test("execution requires fresh readiness, a signed policy, and Sepolia wallet", 
 });
 
 test("risk can be checked without atomic router, but signing and execution fail closed", () => {
+  const riskCheck = resolveTradeActionReadiness({
+    ...ready,
+    primaryStep: "check",
+    atomicRouterVerified: false,
+  });
+  assert.equal(riskCheck.primaryDisabled, false);
+
   const unverified = resolveTradeActionReadiness({
     ...ready,
     atomicRouterVerified: false,
