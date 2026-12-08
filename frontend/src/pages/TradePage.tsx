@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   DEMO_ESTIMATE_MODE,
@@ -45,6 +46,7 @@ const SLIPPAGE_PRESETS = [
 
 export default function TradePage() {
   const trade = useTrade();
+  const [autoExecuteAfterPolicy, setAutoExecuteAfterPolicy] = useState(false);
   const {
     policy,
     execution,
@@ -124,14 +126,59 @@ export default function TradePage() {
 
   async function onPrimaryClick() {
     if (primaryStep === "check") {
+      // Risk preview is an off-chain read/analysis. It must never request a
+      // wallet signature or submit a transaction.
       await policy.previewRisk();
       return;
     }
     if (primaryStep === "sign") {
       if (READ_ONLY_DEMO_MODE) return;
+      // Prepare the signed policy first. The effect below starts execution
+      // only after the policy is in context and the existing token allowance
+      // has been checked.
+      setAutoExecuteAfterPolicy(true);
       await policy.createPolicy();
     }
   }
+
+  useEffect(() => {
+    if (!autoExecuteAfterPolicy || !policy.policy) return;
+    if (trade.tokenAllowance.isChecking) return;
+
+    if (
+      trade.tokenAllowance.error ||
+      trade.tokenAllowance.allowance === null
+    ) {
+      setAutoExecuteAfterPolicy(false);
+      policy.setActionStatus(
+        "Policy prepared, but token allowance could not be verified. Check allowance before executing.",
+      );
+      return;
+    }
+
+    if (
+      inputAmountBaseUnits === null ||
+      trade.tokenAllowance.allowance < inputAmountBaseUnits
+    ) {
+      setAutoExecuteAfterPolicy(false);
+      policy.setActionStatus(
+        "Policy prepared. Token approval is required before the protected swap can execute.",
+      );
+      return;
+    }
+
+    setAutoExecuteAfterPolicy(false);
+    void execution.executeProtectedSwap();
+  }, [
+    autoExecuteAfterPolicy,
+    policy.policy,
+    policy.setActionStatus,
+    trade.tokenAllowance.allowance,
+    trade.tokenAllowance.error,
+    trade.tokenAllowance.isChecking,
+    inputAmountBaseUnits,
+    execution.executeProtectedSwap,
+  ]);
 
   async function switchWalletToSepolia() {
     try {
@@ -395,8 +442,8 @@ export default function TradePage() {
                     ? "Check demo estimate"
                     : "Check protection"
                 : policy.isCreatingPolicy
-                  ? "Signing policy..."
-                  : "Sign policy"}
+                  ? "Preparing protected swap..."
+                  : "Protect & Execute Swap"}
             </Button>
           )}
           {trade.wallet.account !== null &&
@@ -424,7 +471,7 @@ export default function TradePage() {
                   : `Approve ${SWAP_TOKENS[inputToken].poolSymbol} for swap`}
               </Button>
             )}
-          {policy.policy && !READ_ONLY_DEMO_MODE && (
+          {policy.policy && !READ_ONLY_DEMO_MODE && !autoExecuteAfterPolicy && (
             <Button
               variant="primary"
               wide
