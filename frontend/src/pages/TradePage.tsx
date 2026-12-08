@@ -559,7 +559,9 @@ export default function TradePage() {
         {riskMatchesInputs && policy.riskPreview && (
           <>
             <RiskCallout heading="Public route risk">
-              On a public route a bot can trade ahead of this fill. The figures
+              This risk check is off-chain. It does not request a wallet
+              signature or submit a blockchain transaction. On a public route
+              a bot can trade ahead of this fill. The figures
               below are a deterministic MVP estimate for this amount and
               direction, not live market analysis.
             </RiskCallout>
