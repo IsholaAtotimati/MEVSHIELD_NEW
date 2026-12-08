@@ -153,6 +153,9 @@ export function useProtocol() {
       setProtocolStatus("Protocol connected");
     } catch (error) {
       console.error(error);
+      // Never retain a previously verified deployment after an RPC read fails.
+      setDeployment(EMPTY_DEPLOYMENT);
+      setAtomicRouterVerified(false);
       setProtocolStatus(
         `Could not connect to ${CHAIN_NAME}. Check your RPC connection.`,
       );
