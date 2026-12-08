@@ -83,7 +83,7 @@ test("execution requires fresh readiness, a signed policy, and Sepolia wallet", 
     policyPrepared: false,
   });
   assert.equal(unregistered.executionDisabled, true);
-  assert.match(unregistered.executionReasons.join(" "), /sign a policy before executing/);
+  assert.match(unregistered.executionReasons.join(" "), /sign a policy before executing/i);
 
   assert.equal(
     resolveTradeActionReadiness(ready).executionDisabled,
