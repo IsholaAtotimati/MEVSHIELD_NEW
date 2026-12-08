@@ -101,6 +101,7 @@ export default function TradePage() {
       trade.backend.health?.policySigningEnabled === true,
     backendChainId: trade.backend.health?.chainId ?? null,
     backendDemoMode: trade.backend.health?.localDemoMode === true,
+    atomicRouterVerified: trade.protocol.atomicRouterVerified,
     walletConnected: trade.wallet.account !== null,
     walletChainId: trade.wallet.chainId,
     requiredChainId: CHAIN_ID,
