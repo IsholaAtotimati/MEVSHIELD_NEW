@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed implementation on `feat/atomic-policy-swap`. Not deployed to Sepolia.
+Implemented on `feat/atomic-policy-swap`; not deployed to Sepolia.
 
 ## Context
 
@@ -21,7 +21,7 @@ Add `MEVShieldAtomicRouter`, inheriting the existing router execution implementa
 5. Executes the existing PoolManager unlock/swap/settle path. The hook verifies the same signed policy and consumes its nonce.
 6. Enforces the realized minimum output before settlement completes.
 
-The old `PolicyAuthorization.registerPolicy` and `MEVShieldRouter.executeSwap` remain for compatibility. The new UI must use only `executeSwapWithPolicy` after the new deployment is verified.
+The old `PolicyAuthorization.registerPolicy` and `MEVShieldRouter.executeSwap` remain for compatibility. The UI uses only `executeSwapWithPolicy` for protected execution. The frontend verifies the atomic router's `policyAuthorization()` and `trustedHook()` getters and the hook's `trustedRouter()` getter against the configured deployment. A legacy router fails this independent verification: risk preview remains available, while policy signing and execution are blocked.
 
 ## Atomicity
 
@@ -44,6 +44,12 @@ Do not enable the frontend or backend policy signing against the new router unti
 - the backend's verifier, authorization, hook, pool key and pool ID configuration match the deployment;
 - the frontend's router, hook and token addresses match the same deployment;
 - local integration tests and a pinned Sepolia-fork test pass.
+
+The integration suite in `test/MEVShieldIntegration.t.sol` covers atomic
+registration + consumption, rollback when minimum output fails, caller/trader
+binding, exact pre-registration idempotency, conflicting pre-registration, and
+trusted-hook configuration. The frontend readiness tests also verify that a
+legacy router cannot enable signing or execution.
 
 No deployment or transaction broadcast is authorized by this decision.
 
