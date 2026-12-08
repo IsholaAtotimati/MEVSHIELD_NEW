@@ -17,6 +17,7 @@ const ready = {
   backendPolicySigningEnabled: true,
   backendChainId: 11155111,
   backendDemoMode: false,
+  atomicRouterVerified: true,
   walletConnected: true,
   walletChainId: 11155111,
   requiredChainId: 11155111,
@@ -89,4 +90,15 @@ test("execution requires fresh readiness, a signed policy, and Sepolia wallet", 
     resolveTradeActionReadiness(ready).executionDisabled,
     false,
   );
+});
+
+test("risk can be checked without atomic router, but signing and execution fail closed", () => {
+  const unverified = resolveTradeActionReadiness({
+    ...ready,
+    atomicRouterVerified: false,
+  });
+  assert.equal(unverified.primaryDisabled, true);
+  assert.match(unverified.primaryReasons.join(" "), /Atomic router deployment is not verified/);
+  assert.equal(unverified.executionDisabled, true);
+  assert.match(unverified.executionReasons.join(" "), /Atomic router deployment is not verified/);
 });
