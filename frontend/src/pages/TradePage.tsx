@@ -142,7 +142,12 @@ export default function TradePage() {
   }
 
   useEffect(() => {
-    if (!autoExecuteAfterPolicy || !policy.policy) return;
+    if (!autoExecuteAfterPolicy) return;
+    if (!policy.policy) {
+      // Do not leave the auto-execute intent armed if policy preparation fails.
+      if (!policy.isCreatingPolicy) setAutoExecuteAfterPolicy(false);
+      return;
+    }
     if (trade.tokenAllowance.isChecking) return;
 
     if (
@@ -172,6 +177,7 @@ export default function TradePage() {
   }, [
     autoExecuteAfterPolicy,
     policy.policy,
+    policy.isCreatingPolicy,
     policy.setActionStatus,
     trade.tokenAllowance.allowance,
     trade.tokenAllowance.error,
