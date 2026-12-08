@@ -75,15 +75,23 @@ contract MEVShieldRouter is IUnlockCallback {
         bytes calldata hookData,
         address recipient
     ) external payable returns (BalanceDelta delta) {
-        if (recipient == address(0) || recipient != msg.sender) revert InvalidRecipient();
+        return _executeSwap(key, params, hookData, recipient, msg.sender, msg.value);
+    }
 
-        // Authenticate the original wallet before entering PoolManager.
-        // The hook sees this router as PoolManager.swap()'s immediate caller.
+    /// @dev Shared execution path used by both legacy and atomic entry points.
+    function _executeSwap(
+        PoolKey memory key,
+        IPoolManager.SwapParams memory params,
+        bytes memory hookData,
+        address recipient,
+        address payer,
+        uint256 nativeBudget
+    ) internal returns (BalanceDelta delta) {
+        if (recipient == address(0) || recipient != payer) revert InvalidRecipient();
+
         (Policy memory policy,,,) = abi.decode(hookData, (Policy, bytes, uint256, uint256));
+        if (policy.trader != payer) revert UnauthorizedTrader();
 
-        if (policy.trader != msg.sender) revert UnauthorizedTrader();
-
-        // Reject a policy that does not authorize this exact pool and swap.
         if (
             policy.poolId != PoolId.unwrap(key.toId()) || policy.zeroForOne != params.zeroForOne
                 || policy.amountSpecified != params.amountSpecified
@@ -92,18 +100,16 @@ contract MEVShieldRouter is IUnlockCallback {
             revert InvalidMinimumOutput();
         }
 
-        bytes memory result = poolManager.unlock(abi.encode(msg.sender, recipient, key, params, hookData, msg.value));
+        bytes memory result = poolManager.unlock(abi.encode(payer, recipient, key, params, hookData, nativeBudget));
 
         uint256 nativeSpent;
         (delta, nativeSpent) = abi.decode(result, (BalanceDelta, uint256));
 
-        // ETH is accepted only when this swap actually owes native ETH to PoolManager.
-        if (nativeSpent == 0 && msg.value != 0) revert UnexpectedNativeValue();
+        if (nativeSpent == 0 && nativeBudget != 0) revert UnexpectedNativeValue();
 
-        // Return only the unused ETH from this call, never the router's old balance.
-        uint256 refund = msg.value - nativeSpent;
+        uint256 refund = nativeBudget - nativeSpent;
         if (refund != 0) {
-            (bool success,) = payable(msg.sender).call{value: refund}("");
+            (bool success,) = payable(payer).call{value: refund}("");
             if (!success) revert NativeRefundFailed();
         }
     }

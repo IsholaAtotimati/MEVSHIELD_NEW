@@ -19,6 +19,7 @@ import {PolicyRegistry} from "../src/PolicyRegistry.sol";
 import {PolicyVerifier} from "../src/PolicyVerifier.sol";
 import {PolicyAuthorization} from "../src/PolicyAuthorization.sol";
 import {MEVShieldRouter} from "../src/MEVShieldRouter.sol";
+import {MEVShieldAtomicRouter} from "../src/MEVShieldAtomicRouter.sol";
 
 contract MEVShieldIntegrationTest is Deployers {
     using PoolIdLibrary for PoolKey;
@@ -26,7 +27,7 @@ contract MEVShieldIntegrationTest is Deployers {
     PolicyRegistry internal registry;
     PolicyVerifier internal verifier;
     PolicyAuthorization internal authorization;
-    MEVShieldRouter internal mevShieldRouter;
+    MEVShieldAtomicRouter internal mevShieldRouter;
 
     MEVShieldHook internal implementation;
     MEVShieldHook internal hook;
@@ -53,7 +54,7 @@ contract MEVShieldIntegrationTest is Deployers {
         registry.setAuthorizedRegistrar(address(this));
         verifier = new PolicyVerifier();
         authorization = new PolicyAuthorization(address(registry), address(verifier));
-        mevShieldRouter = new MEVShieldRouter(manager);
+        mevShieldRouter = new MEVShieldAtomicRouter(manager, authorization);
 
         signer = vm.addr(signerPrivateKey);
 
@@ -86,6 +87,7 @@ contract MEVShieldIntegrationTest is Deployers {
 
         hook = MEVShieldHook(hookAddress);
         authorization.setAuthorizedHook(hookAddress);
+        mevShieldRouter.setTrustedHook(hookAddress);
 
         /*
          * ------------------------------------------------------------
@@ -386,8 +388,8 @@ contract MEVShieldIntegrationTest is Deployers {
 
         address attacker = makeAddr("attacker");
 
-        vm.prank(attacker);
         vm.expectRevert(MEVShieldRouter.UnauthorizedTrader.selector);
+        vm.prank(attacker);
         mevShieldRouter.executeSwap(key, params, hookData, attacker);
 
         assertFalse(registry.isConsumed(policy.trader, policy.nonce));
@@ -752,5 +754,195 @@ contract MEVShieldIntegrationTest is Deployers {
 
         assertFalse(registry.isConsumed(policy.trader, policy.nonce));
         assertEq(address(mevShieldRouter).balance, 0);
+    }
+
+    function test_AtomicRouterRegistersAndConsumesPolicyInOneSwapTransaction() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        bytes memory signature = _signPolicy(policy);
+        bytes memory hookData = abi.encode(policy, signature, policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        IERC20Minimal(Currency.unwrap(key.currency0)).approve(address(mevShieldRouter), type(uint256).max);
+        assertFalse(registry.isRegistered(policy.trader, policy.nonce));
+        assertFalse(registry.isConsumed(policy.trader, policy.nonce));
+
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertTrue(registry.isRegistered(policy.trader, policy.nonce));
+        assertTrue(registry.isConsumed(policy.trader, policy.nonce));
+    }
+
+    function test_AtomicRouterRollsBackRegistrationAndConsumptionWhenSwapReverts() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        policy.nonce = 101;
+        policy.minAmountOut = type(uint128).max;
+
+        bytes memory signature = _signPolicy(policy);
+        bytes memory hookData = abi.encode(policy, signature, policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        IERC20Minimal(Currency.unwrap(key.currency0)).approve(address(mevShieldRouter), type(uint256).max);
+        uint256 inputBefore = key.currency0.balanceOf(address(this));
+        uint256 outputBefore = key.currency1.balanceOf(address(this));
+
+        vm.expectPartialRevert(MEVShieldRouter.MinimumOutputNotMet.selector);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertFalse(registry.isRegistered(policy.trader, policy.nonce));
+        assertFalse(registry.isConsumed(policy.trader, policy.nonce));
+        assertEq(key.currency0.balanceOf(address(this)), inputBefore);
+        assertEq(key.currency1.balanceOf(address(this)), outputBefore);
+    }
+
+    function test_AtomicRouterRejectsAnotherWalletBeforeRegisteringPolicy() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        bytes memory hookData = abi.encode(policy, _signPolicy(policy), policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        address attacker = makeAddr("atomic-attacker");
+        vm.expectRevert(MEVShieldRouter.UnauthorizedTrader.selector);
+        vm.prank(attacker);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, attacker);
+
+        assertFalse(registry.isRegistered(policy.trader, policy.nonce));
+        assertFalse(registry.isConsumed(policy.trader, policy.nonce));
+    }
+
+    function test_AtomicRouterContinuesWhenExactPolicyWasRegisteredFirst() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        policy.nonce = 102;
+        bytes memory signature = _signPolicy(policy);
+        bytes memory hookData = abi.encode(policy, signature, policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        // Simulate someone copying the signed payload and registering it first.
+        authorization.registerPolicy(
+            PolicyVerifier.Policy({
+                poolId: policy.poolId,
+                trader: policy.trader,
+                nonce: policy.nonce,
+                expiry: policy.expiry,
+                maxLoss: policy.maxLoss,
+                maxFee: policy.maxFee,
+                zeroForOne: policy.zeroForOne,
+                amountSpecified: policy.amountSpecified,
+                sqrtPriceLimitX96: policy.sqrtPriceLimitX96,
+                minAmountOut: policy.minAmountOut
+            }),
+            signature
+        );
+
+        IERC20Minimal(Currency.unwrap(key.currency0)).approve(address(mevShieldRouter), type(uint256).max);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertTrue(registry.isRegistered(policy.trader, policy.nonce));
+        assertTrue(registry.isConsumed(policy.trader, policy.nonce));
+    }
+
+    function test_AtomicRouterRejectsPreRegisteredPolicyWithDifferentSwapParameters() public {
+        registry.setAuthorizedRegistrar(address(authorization));
+
+        MEVShieldHook.Policy memory registeredPolicy = _routerPolicy();
+        registeredPolicy.nonce = 104;
+        MEVShieldHook.Policy memory executionPolicy = _routerPolicy();
+        executionPolicy.nonce = 104;
+        executionPolicy.amountSpecified = registeredPolicy.amountSpecified - 1;
+
+        bytes memory registeredSignature = _signPolicy(registeredPolicy);
+        authorization.registerPolicy(
+            PolicyVerifier.Policy({
+                poolId: registeredPolicy.poolId,
+                trader: registeredPolicy.trader,
+                nonce: registeredPolicy.nonce,
+                expiry: registeredPolicy.expiry,
+                maxLoss: registeredPolicy.maxLoss,
+                maxFee: registeredPolicy.maxFee,
+                zeroForOne: registeredPolicy.zeroForOne,
+                amountSpecified: registeredPolicy.amountSpecified,
+                sqrtPriceLimitX96: registeredPolicy.sqrtPriceLimitX96,
+                minAmountOut: registeredPolicy.minAmountOut
+            }),
+            registeredSignature
+        );
+
+        bytes memory executionSignature = _signPolicy(executionPolicy);
+        bytes memory hookData =
+            abi.encode(executionPolicy, executionSignature, executionPolicy.maxLoss, executionPolicy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: executionPolicy.zeroForOne,
+            amountSpecified: executionPolicy.amountSpecified,
+            sqrtPriceLimitX96: executionPolicy.sqrtPriceLimitX96
+        });
+
+        vm.expectRevert(PolicyAuthorization.PolicyMismatch.selector);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertTrue(registry.isRegistered(executionPolicy.trader, executionPolicy.nonce));
+        assertFalse(registry.isConsumed(executionPolicy.trader, executionPolicy.nonce));
+    }
+
+    function test_AtomicRouterRejectsHookNotAuthorizedByPolicyAuthorization() public {
+        MEVShieldAtomicRouter candidateRouter = new MEVShieldAtomicRouter(manager, authorization);
+        MEVShieldHook mismatchedHook = new MEVShieldHook(manager, authorization, address(candidateRouter));
+
+        vm.expectRevert(MEVShieldAtomicRouter.InvalidHook.selector);
+        candidateRouter.setTrustedHook(address(mismatchedHook));
+    }
+
+    function test_AtomicRouterRejectsConflictingPreRegisteredPolicy() public {
+        MEVShieldHook.Policy memory policy = _routerPolicy();
+        policy.nonce = 103;
+        MEVShieldHook.Policy memory conflicting = _routerPolicy();
+        conflicting.nonce = 103;
+        conflicting.maxLoss += 1;
+
+        registry.registerPolicy(
+            conflicting.poolId,
+            conflicting.trader,
+            conflicting.nonce,
+            conflicting.expiry,
+            conflicting.maxLoss,
+            conflicting.maxFee,
+            conflicting.minAmountOut
+        );
+
+        bytes memory signature = _signPolicy(policy);
+        bytes memory hookData = abi.encode(policy, signature, policy.maxLoss, policy.maxFee);
+        IPoolManager.SwapParams memory params = IPoolManager.SwapParams({
+            zeroForOne: policy.zeroForOne,
+            amountSpecified: policy.amountSpecified,
+            sqrtPriceLimitX96: policy.sqrtPriceLimitX96
+        });
+
+        registry.setAuthorizedRegistrar(address(authorization));
+        vm.expectRevert(PolicyAuthorization.PolicyMismatch.selector);
+        mevShieldRouter.executeSwapWithPolicy(key, params, hookData, address(this));
+
+        assertTrue(registry.isRegistered(policy.trader, policy.nonce));
+        assertFalse(registry.isConsumed(policy.trader, policy.nonce));
     }
 }

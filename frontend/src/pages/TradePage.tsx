@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   DEMO_ESTIMATE_MODE,
@@ -45,6 +46,7 @@ const SLIPPAGE_PRESETS = [
 
 export default function TradePage() {
   const trade = useTrade();
+  const [autoExecuteAfterPolicy, setAutoExecuteAfterPolicy] = useState(false);
   const {
     policy,
     execution,
@@ -73,7 +75,7 @@ export default function TradePage() {
     policy.riskPreview.outputToken === outputToken &&
     policy.riskPreview.zeroForOne === zeroForOne;
 
-  const primaryStep: "check" | "sign" | "done" = policy.policy?.registered
+  const primaryStep: "check" | "sign" | "done" = policy.policy
     ? "done"
     : riskMatchesInputs
       ? "sign"
@@ -99,10 +101,11 @@ export default function TradePage() {
       trade.backend.health?.policySigningEnabled === true,
     backendChainId: trade.backend.health?.chainId ?? null,
     backendDemoMode: trade.backend.health?.localDemoMode === true,
+    atomicRouterVerified: trade.protocol.atomicRouterVerified,
     walletConnected: trade.wallet.account !== null,
     walletChainId: trade.wallet.chainId,
     requiredChainId: CHAIN_ID,
-    policyRegistered: Boolean(policy.policy?.registered),
+    policyPrepared: Boolean(policy.policy),
     canExecute: swapReadiness.canExecute,
     executionReasons: swapReadiness.executionReasons,
   });
@@ -124,14 +127,65 @@ export default function TradePage() {
 
   async function onPrimaryClick() {
     if (primaryStep === "check") {
+      // Risk preview is an off-chain read/analysis. It must never request a
+      // wallet signature or submit a transaction.
       await policy.previewRisk();
       return;
     }
     if (primaryStep === "sign") {
       if (READ_ONLY_DEMO_MODE) return;
+      // Prepare the signed policy first. The effect below starts execution
+      // only after the policy is in context and the existing token allowance
+      // has been checked.
+      setAutoExecuteAfterPolicy(true);
       await policy.createPolicy();
     }
   }
+
+  useEffect(() => {
+    if (!autoExecuteAfterPolicy) return;
+    if (!policy.policy) {
+      // Do not leave the auto-execute intent armed if policy preparation fails.
+      if (!policy.isCreatingPolicy) setAutoExecuteAfterPolicy(false);
+      return;
+    }
+    if (trade.tokenAllowance.isChecking) return;
+
+    if (
+      trade.tokenAllowance.error ||
+      trade.tokenAllowance.allowance === null
+    ) {
+      setAutoExecuteAfterPolicy(false);
+      policy.setActionStatus(
+        "Policy prepared, but token allowance could not be verified. Check allowance before executing.",
+      );
+      return;
+    }
+
+    if (
+      inputAmountBaseUnits === null ||
+      trade.tokenAllowance.allowance < inputAmountBaseUnits
+    ) {
+      setAutoExecuteAfterPolicy(false);
+      policy.setActionStatus(
+        "Policy prepared. Token approval is required before the protected swap can execute.",
+      );
+      return;
+    }
+
+    setAutoExecuteAfterPolicy(false);
+    void execution.executeProtectedSwap();
+  }, [
+    autoExecuteAfterPolicy,
+    policy.policy,
+    policy.isCreatingPolicy,
+    policy.setActionStatus,
+    trade.tokenAllowance.allowance,
+    trade.tokenAllowance.error,
+    trade.tokenAllowance.isChecking,
+    inputAmountBaseUnits,
+    execution.executeProtectedSwap,
+  ]);
 
   async function switchWalletToSepolia() {
     try {
@@ -146,7 +200,7 @@ export default function TradePage() {
     }
   }
   const lifecycleQuoted = quoteIsFresh;
-  const lifecycleRegistered = Boolean(policy.policy?.registered);
+  const lifecycleRegistered = Boolean(execution.execution);
   const lifecycleExecuted = Boolean(execution.execution);
 
   const phase = resolveShieldPhase({
@@ -395,8 +449,8 @@ export default function TradePage() {
                     ? "Check demo estimate"
                     : "Check protection"
                 : policy.isCreatingPolicy
-                  ? "Signing policy..."
-                  : "Sign and register policy"}
+                  ? "Preparing protected swap..."
+                  : "Protect & Execute Swap"}
             </Button>
           )}
           {trade.wallet.account !== null &&
@@ -410,7 +464,7 @@ export default function TradePage() {
                 Switch wallet to Sepolia
               </Button>
             )}
-          {policy.policy?.registered &&
+          {policy.policy &&
             !READ_ONLY_DEMO_MODE &&
             tokenApprovalRequired && (
               <Button
@@ -424,7 +478,7 @@ export default function TradePage() {
                   : `Approve ${SWAP_TOKENS[inputToken].poolSymbol} for swap`}
               </Button>
             )}
-          {policy.policy?.registered && !READ_ONLY_DEMO_MODE && (
+          {policy.policy && !READ_ONLY_DEMO_MODE && !autoExecuteAfterPolicy && (
             <Button
               variant="primary"
               wide
@@ -451,7 +505,7 @@ export default function TradePage() {
             </RiskCallout>
           </div>
         )}
-        {policy.policy?.registered && executionDiagnostics.length > 0 && (
+        {policy.policy && executionDiagnostics.length > 0 && (
           <div className="callout-slot" aria-live="polite">
             <RiskCallout heading="Still needed before execution">
               <ul>
@@ -486,7 +540,7 @@ export default function TradePage() {
             <div className="toggle-list">
               <ToggleRow label="Quoted" on={lifecycleQuoted} disabled />
               <ToggleRow
-                label="Policy registered"
+                label="Registered atomically"
                 on={lifecycleRegistered}
                 disabled
               />
@@ -506,7 +560,9 @@ export default function TradePage() {
         {riskMatchesInputs && policy.riskPreview && (
           <>
             <RiskCallout heading="Public route risk">
-              On a public route a bot can trade ahead of this fill. The figures
+              This risk check is off-chain. It does not request a wallet
+              signature or submit a blockchain transaction. On a public route
+              a bot can trade ahead of this fill. The figures
               below are a deterministic MVP estimate for this amount and
               direction, not live market analysis.
             </RiskCallout>
@@ -561,9 +617,9 @@ export default function TradePage() {
         {policy.policy && (
           <>
             <p className="note">
-              The policy is registered on-chain. The swap itself follows.
+              The policy is signed off-chain. Registration and execution happen together in one transaction.
             </p>
-            <PolicyBox title="Registered policy">
+            <PolicyBox title="Signed policy">
               <StatLine label="poolId" mono>
                 {shortAddress(policy.policy.policy.poolId)}
               </StatLine>
@@ -618,10 +674,10 @@ export default function TradePage() {
                 SWAP_TOKENS[outputToken].poolSymbol,
               )}
               detail={shortAddress(execution.execution.txHash)}
-              note="The floor the registered policy guaranteed. Compare it with the balance that actually arrived in the wallet. Sepolia test tokens, so no USD value is shown."
+              note="The floor the signed policy guaranteed. Compare it with the balance that actually arrived in the wallet. Sepolia test tokens, so no USD value is shown."
             />
             <StatLine label="Policy status" tone="gain">
-              registered and executed
+              signed, registered atomically and executed
             </StatLine>
             <StatLine label="Policy ID" mono>
               {shortAddress(execution.execution.policyId)}

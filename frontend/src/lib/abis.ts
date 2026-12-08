@@ -166,6 +166,36 @@ export const mevShieldRouterAbi = [
     ],
     outputs: [{ name: "delta", type: "int256" }],
   },
+  {
+    type: "function",
+    name: "executeSwapWithPolicy",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "key",
+        type: "tuple",
+        components: [
+          { name: "currency0", type: "address" },
+          { name: "currency1", type: "address" },
+          { name: "fee", type: "uint24" },
+          { name: "tickSpacing", type: "int24" },
+          { name: "hooks", type: "address" },
+        ],
+      },
+      {
+        name: "params",
+        type: "tuple",
+        components: [
+          { name: "zeroForOne", type: "bool" },
+          { name: "amountSpecified", type: "int256" },
+          { name: "sqrtPriceLimitX96", type: "uint160" },
+        ],
+      },
+      { name: "hookData", type: "bytes" },
+      { name: "recipient", type: "address" },
+    ],
+    outputs: [{ name: "delta", type: "int256" }],
+  },
 ] as const;
 
 export const erc20Abi = [
@@ -198,6 +228,23 @@ export const erc20Abi = [
   },
 ] as const;
 
+export const mevShieldAtomicRouterAbi = [
+  {
+    type: "function",
+    name: "policyAuthorization",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "trustedHook",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+] as const;
+
 export const mevShieldHookAbi = [
   {
     type: "function",
@@ -226,6 +273,15 @@ export const mevShieldHookAbi = [
       { name: "nonce", type: "uint256", indexed: false },
       { name: "maxLoss", type: "uint256", indexed: false },
       { name: "maxFee", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "function",
+    name: "trustedRouter",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
     ],
   },
 ] as const;

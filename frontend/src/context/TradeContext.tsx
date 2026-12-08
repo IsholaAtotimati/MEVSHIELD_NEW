@@ -49,7 +49,7 @@ function hasValidPolicyBounds(
   nowMs: number,
 ): boolean {
   return Boolean(
-    policy?.registered &&
+    policy !== null &&
       isDecimalString(policy.policy.maxLoss) &&
       isDecimalString(policy.policy.maxFee) &&
       isPositiveDecimalString(policy.policy.minAmountOut) &&
@@ -161,7 +161,7 @@ function useTradeState() {
     wallet.account,
     inputTokenAddress,
     CONTRACTS.mevShieldRouter,
-    policyHook.policy?.registered === true,
+    policyHook.policy !== null,
   );
   const policyExecutionReasons = getPolicyExecutionIssues({
     policy: policyHook.policy,
@@ -227,7 +227,7 @@ function useTradeState() {
             ...(baseSwapReadiness?.reasons ?? []),
           ],
         };
-  if (policyHook.policy?.registered) {
+  if (policyHook.policy) {
     swapReadiness.executionReasons = [
       ...swapReadiness.reasons,
       ...policyExecutionReasons,
@@ -235,13 +235,13 @@ function useTradeState() {
   }
   if (quoteHook.backendConfigError) {
     swapReadiness.reasons.push(quoteHook.backendConfigError);
-    if (policyHook.policy?.registered) {
+    if (policyHook.policy) {
       swapReadiness.executionReasons.push(quoteHook.backendConfigError);
     }
   }
   if (backend.healthState === "failed" && backend.healthError) {
     swapReadiness.reasons.push(backend.healthError);
-    if (policyHook.policy?.registered) {
+    if (policyHook.policy) {
       swapReadiness.executionReasons.push(backend.healthError);
     }
   } else if (backend.healthState === "checking") {
@@ -265,9 +265,18 @@ function useTradeState() {
   if (quoteHook.quoteError && !quoteIsFresh) {
     const reason = `Live quote unavailable: ${quoteHook.quoteError}`;
     swapReadiness.reasons.push(reason);
-    if (policyHook.policy?.registered) {
+    if (policyHook.policy) {
       swapReadiness.executionReasons.push(reason);
     }
+  }
+
+  // Risk preview does not depend on the atomic router, but signing and
+  // execution must never target the legacy router deployment.
+  if (!protocol.atomicRouterVerified) {
+    swapReadiness.canExecute = false;
+    swapReadiness.executionReasons.push(
+      "Atomic router deployment is not verified. Configure the deployed MEVShieldAtomicRouter and matching hook before signing or executing.",
+    );
   }
 
   const executionHook = useExecution({

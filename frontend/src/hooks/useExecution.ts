@@ -69,14 +69,14 @@ export function useExecution(args: UseExecutionArgs) {
       setActionStatus("Token approval is disabled in demo mode.");
       return;
     }
-    if (!policy?.registered) {
-      setActionStatus("Register a policy before approving the input token.");
+    if (!policy) {
+      setActionStatus("Sign a policy before approving the input token.");
       return;
     }
     if (!canApproveInputToken(swapReadiness.executionReasons)) {
       setActionStatus(
         swapReadiness.executionReasons[0] ??
-          "The registered policy is not ready for token approval.",
+          "The signed policy is not ready for token approval.",
       );
       return;
     }
@@ -122,7 +122,7 @@ export function useExecution(args: UseExecutionArgs) {
         args.protectedQuote.sqrtPriceLimitX96 !== policy.policy.sqrtPriceLimitX96
       ) {
         throw new Error(
-          "The registered policy no longer matches the connected wallet and fresh quote. Refresh protection and register a new policy.",
+          "The signed policy no longer matches the connected wallet and fresh quote. Refresh protection and sign a new policy.",
         );
       }
 
@@ -183,7 +183,7 @@ export function useExecution(args: UseExecutionArgs) {
 
       await refreshAllowance();
       setActionStatus(
-        "Token approval confirmed. Review the protected swap and select Execute protected swap when ready.",
+        "Token approval confirmed. Execute the protected swap when ready.",
       );
     } catch (error) {
       console.error(error);
@@ -272,7 +272,7 @@ export function useExecution(args: UseExecutionArgs) {
 
       if (BigInt(policy.policy.expiry) <= BigInt(Math.floor(Date.now() / 1000))) {
         throw new Error(
-          "Policy expired. Create and register a new policy before executing.",
+          "Policy expired. Sign a new policy before executing.",
         );
       }
 
@@ -315,8 +315,8 @@ export function useExecution(args: UseExecutionArgs) {
       ) {
         throw new Error(
           SEPOLIA_DEMO_MODE
-            ? "The registered demo policy does not match the selected pair, direction, amount, or 1-unit minimum. Request a new policy."
-            : "The registered policy does not match the selected pair, direction, and amount. Request a new policy.",
+            ? "The signed demo policy does not match the selected pair, direction, amount, or 1-unit minimum. Request a new policy."
+            : "The signed policy does not match the selected pair, direction, and amount. Request a new policy.",
         );
       }
 
@@ -363,7 +363,7 @@ export function useExecution(args: UseExecutionArgs) {
         )
       ) {
         throw new Error(
-          "The live quote expired before execution. Refresh the quote and create a new policy.",
+          "The live quote expired before execution. Refresh the quote and sign a new policy.",
         );
       }
 
@@ -424,7 +424,7 @@ export function useExecution(args: UseExecutionArgs) {
       const estimatedGas = await publicClient.estimateContractGas({
         address: CONTRACTS.mevShieldRouter,
         abi: mevShieldRouterAbi,
-        functionName: "executeSwap",
+        functionName: "executeSwapWithPolicy",
         args: swapArgs,
         account: payer,
       });
@@ -436,7 +436,7 @@ export function useExecution(args: UseExecutionArgs) {
       const txHash = await walletClient.writeContract({
         address: CONTRACTS.mevShieldRouter,
         abi: mevShieldRouterAbi,
-        functionName: "executeSwap",
+        functionName: "executeSwapWithPolicy",
         args: swapArgs,
         gas: gasLimit,
         account: payer,

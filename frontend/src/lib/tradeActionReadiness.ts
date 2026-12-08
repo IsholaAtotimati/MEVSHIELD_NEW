@@ -14,10 +14,11 @@ type TradeActionReadinessInput = {
   backendPolicySigningEnabled: boolean;
   backendChainId: number | null;
   backendDemoMode: boolean;
+  atomicRouterVerified: boolean;
   walletConnected: boolean;
   walletChainId: number | null;
   requiredChainId: number;
-  policyRegistered: boolean;
+  policyPrepared: boolean;
   canExecute: boolean;
   executionReasons: string[];
 };
@@ -54,6 +55,11 @@ export function resolveTradeActionReadiness(
     primaryReasons.push("Backend demo mode is enabled; use the genuine Deployment B backend.");
   }
   if (input.primaryStep === "sign") {
+    if (!input.atomicRouterVerified) {
+      primaryReasons.push(
+        "Atomic router deployment is not verified. Signing is disabled until the atomic router and trusted hook are configured.",
+      );
+    }
     if (input.readOnlyDemo) {
       primaryReasons.push("Policy signing is disabled in read-only demo mode.");
     }
@@ -74,10 +80,15 @@ export function resolveTradeActionReadiness(
     }
   }
   if (input.primaryStep === "done") {
-    primaryReasons.push("Policy already registered. Use Execute protected swap.");
+    primaryReasons.push("Policy signed and ready. Use Execute protected swap.");
   }
 
   const executionReasons = [...input.executionReasons];
+  if (!input.atomicRouterVerified) {
+    executionReasons.push(
+      "Atomic router deployment is not verified. Protected execution is disabled.",
+    );
+  }
   if (input.readOnlyDemo) {
     executionReasons.push("Swap execution is disabled in read-only demo mode.");
   }
@@ -93,8 +104,8 @@ export function resolveTradeActionReadiness(
   if (input.backendHealthState === "ok" && input.backendDemoMode) {
     executionReasons.push("Backend demo mode is enabled; protected execution is blocked.");
   }
-  if (!input.policyRegistered) {
-    executionReasons.push("Policy registration is not confirmed on-chain.");
+  if (!input.policyPrepared) {
+    executionReasons.push("Sign a policy before executing the protected swap.");
   }
   if (!input.canExecute && executionReasons.length === 0) {
     executionReasons.push("Protected execution checks are not complete.");

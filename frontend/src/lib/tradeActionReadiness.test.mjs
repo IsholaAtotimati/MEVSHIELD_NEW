@@ -17,10 +17,11 @@ const ready = {
   backendPolicySigningEnabled: true,
   backendChainId: 11155111,
   backendDemoMode: false,
+  atomicRouterVerified: true,
   walletConnected: true,
   walletChainId: 11155111,
   requiredChainId: 11155111,
-  policyRegistered: true,
+  policyPrepared: true,
   canExecute: true,
   executionReasons: [],
 };
@@ -70,23 +71,41 @@ test("quote, deployment, and backend failures are surfaced as signing blockers",
   assert.match(offline.primaryReasons.join(" "), /VITE_API_URL/);
 });
 
-test("execution requires fresh readiness, a registered policy, and Sepolia wallet", () => {
+test("execution requires fresh readiness, a signed policy, and Sepolia wallet", () => {
   const expired = resolveTradeActionReadiness({
     ...ready,
-    executionReasons: ["Policy expired. Create and register a new policy."],
+    executionReasons: ["Policy expired. Create and sign a new policy."],
   });
   assert.equal(expired.executionDisabled, true);
   assert.match(expired.executionReasons.join(" "), /Policy expired/);
 
   const unregistered = resolveTradeActionReadiness({
     ...ready,
-    policyRegistered: false,
+    policyPrepared: false,
   });
   assert.equal(unregistered.executionDisabled, true);
-  assert.match(unregistered.executionReasons.join(" "), /registration is not confirmed/);
+  assert.match(unregistered.executionReasons.join(" "), /sign a policy before executing/i);
 
   assert.equal(
     resolveTradeActionReadiness(ready).executionDisabled,
     false,
   );
+});
+
+test("risk can be checked without atomic router, but signing and execution fail closed", () => {
+  const riskCheck = resolveTradeActionReadiness({
+    ...ready,
+    primaryStep: "check",
+    atomicRouterVerified: false,
+  });
+  assert.equal(riskCheck.primaryDisabled, false);
+
+  const unverified = resolveTradeActionReadiness({
+    ...ready,
+    atomicRouterVerified: false,
+  });
+  assert.equal(unverified.primaryDisabled, true);
+  assert.match(unverified.primaryReasons.join(" "), /Atomic router deployment is not verified/);
+  assert.equal(unverified.executionDisabled, true);
+  assert.match(unverified.executionReasons.join(" "), /Atomic router deployment is not verified/);
 });

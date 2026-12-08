@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CHAIN_NAME } from "../config/chain";
 import { CONTRACTS } from "../lib/contracts";
 import {
+  mevShieldAtomicRouterAbi,
   mevShieldHookAbi,
   policyAuthorizationAbi,
   policyRegistryAbi,
@@ -39,6 +40,7 @@ export function useProtocol() {
   const [protocolStatus, setProtocolStatus] = useState(
     "Checking protocol...",
   );
+  const [atomicRouterVerified, setAtomicRouterVerified] = useState(false);
 
   const loadProtocol = useCallback(async () => {
     try {
@@ -107,9 +109,53 @@ export function useProtocol() {
         verifier,
         authorizedSigner,
       });
+      // Verify the atomic execution entry point independently from the base
+      // pool/protocol reads. The currently published legacy router has no
+      // policyAuthorization()/trustedHook() getters, so risk preview can
+      // remain available while signing and execution stay fail-closed.
+      try {
+        const [atomicRouterCode, atomicAuthorization, trustedHook, hookRouter] =
+          await Promise.all([
+            publicClient.getCode({ address: CONTRACTS.mevShieldRouter }),
+            publicClient.readContract({
+              address: CONTRACTS.mevShieldRouter,
+              abi: mevShieldAtomicRouterAbi,
+              functionName: "policyAuthorization",
+            }),
+            publicClient.readContract({
+              address: CONTRACTS.mevShieldRouter,
+              abi: mevShieldAtomicRouterAbi,
+              functionName: "trustedHook",
+            }),
+            publicClient.readContract({
+              address: CONTRACTS.mevShieldHook,
+              abi: mevShieldHookAbi,
+              functionName: "trustedRouter",
+            }),
+          ]);
+
+        setAtomicRouterVerified(
+          Boolean(
+            atomicRouterCode &&
+              atomicRouterCode !== "0x" &&
+              atomicAuthorization.toLowerCase() ===
+                CONTRACTS.policyAuthorization.toLowerCase() &&
+              trustedHook.toLowerCase() ===
+                CONTRACTS.mevShieldHook.toLowerCase() &&
+              hookRouter.toLowerCase() ===
+                CONTRACTS.mevShieldRouter.toLowerCase(),
+          ),
+        );
+      } catch {
+        setAtomicRouterVerified(false);
+      }
+
       setProtocolStatus("Protocol connected");
     } catch (error) {
       console.error(error);
+      // Never retain a previously verified deployment after an RPC read fails.
+      setDeployment(EMPTY_DEPLOYMENT);
+      setAtomicRouterVerified(false);
       setProtocolStatus(
         `Could not connect to ${CHAIN_NAME}. Check your RPC connection.`,
       );
@@ -150,5 +196,6 @@ export function useProtocol() {
     loadProtocol,
     hasAuthorization,
     protocolAddressesVerified,
+    atomicRouterVerified,
   };
 }

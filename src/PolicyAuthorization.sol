@@ -10,6 +10,11 @@ contract PolicyAuthorization {
     address public immutable owner;
     address public authorizedHook;
 
+    /// @notice Hash of the complete EIP-712 policy associated with each policy ID.
+    /// @dev The registry stores execution-independent bounds; this mapping also
+    ///      binds swap direction, amount, and price limit for idempotent registration.
+    mapping(bytes32 => bytes32) public registeredPolicyHashes;
+
     error PolicyMismatch();
     error Unauthorized();
     error HookAlreadyConfigured();
@@ -40,7 +45,7 @@ contract PolicyAuthorization {
     {
         verifier.verifyPolicy(policy, signature);
 
-        return registry.registerPolicy(
+        policyId = registry.registerPolicy(
             policy.poolId,
             policy.trader,
             policy.nonce,
@@ -49,6 +54,39 @@ contract PolicyAuthorization {
             policy.maxFee,
             policy.minAmountOut
         );
+        registeredPolicyHashes[policyId] = keccak256(abi.encode(policy));
+        return policyId;
+    }
+
+    /// @notice Verify and ensure a signed policy is registered for atomic execution.
+    /// @dev Idempotent only for an exact match. This prevents a copied signature
+    ///      from being registered in a separate transaction to grief the atomic call.
+    function registerPolicyForExecution(PolicyVerifier.Policy calldata policy, bytes calldata signature)
+        external
+        returns (bytes32 policyId)
+    {
+        verifier.verifyPolicy(policy, signature);
+        policyId = keccak256(abi.encode(policy.poolId, policy.trader, policy.nonce));
+        bytes32 policyHash = keccak256(abi.encode(policy));
+
+        if (registry.isRegistered(policy.trader, policy.nonce)) {
+            if (registeredPolicyHashes[policyId] != policyHash) {
+                revert PolicyMismatch();
+            }
+            return policyId;
+        }
+
+        policyId = registry.registerPolicy(
+            policy.poolId,
+            policy.trader,
+            policy.nonce,
+            policy.expiry,
+            policy.maxLoss,
+            policy.maxFee,
+            policy.minAmountOut
+        );
+        registeredPolicyHashes[policyId] = policyHash;
+        return policyId;
     }
 
     function authorize(PolicyVerifier.Policy calldata policy, bytes calldata signature)
