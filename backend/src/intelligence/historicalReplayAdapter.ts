@@ -154,11 +154,12 @@ export async function reconstructPreFrontRunPoolState(
         (receipt.status !== "0x0" && receipt.status !== "0x1") ||
         receipt.blockHash?.toLowerCase() !== request.blockHash.toLowerCase() ||
         typeof receipt.transactionIndex !== "string" ||
+        !/^0x[0-9a-fA-F]+$/.test(receipt.transactionIndex) ||
         BigInt(receipt.transactionIndex) !== BigInt(index)
       ) {
         throw new HistoricalReplayUnavailableError("A preceding transaction receipt is missing or does not match the canonical block and transaction index.");
       }
-      replayedTransactions.push      replayedTransactions.push({
+      replayedTransactions.push({
         transactionIndex: index,
         transactionHash: canonicalHashes[index]!,
         status: receipt.status === "0x1" ? "success" : "reverted",
