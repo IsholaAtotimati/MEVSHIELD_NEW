@@ -105,6 +105,18 @@ test("the same absolute amount and direction produce the same estimate", () => {
   }
 });
 
+test("preview includes pool snapshot block provenance when available", () => {
+  const blockHash = "0x" + "cd".repeat(32);
+  const result = previewRisk(
+    { amountSpecified: "1000000", zeroForOne: true },
+    { ...deepPool, blockNumber: 987654, blockHash },
+  );
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.data.blockNumber, 987654);
+  assert.equal(result.data.blockHash, blockHash);
+});
+
 test("preview can return HIGH when liquidity cannot support the trade", () => {
   const result = previewRisk(
     { amountSpecified: "5000", zeroForOne: false },
