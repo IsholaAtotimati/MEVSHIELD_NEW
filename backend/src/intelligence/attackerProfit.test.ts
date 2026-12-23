@@ -72,6 +72,7 @@ function makeEvidence(): AttackerProfitEvidence {
     ],
     gasCosts: [frontHash, backHash].map((transactionHash) => ({
       transactionHash,
+      transactionIndex: transactionHash === frontHash ? 1 : 3,
       blockHash,
       gasUsed: "21000",
       effectiveGasPrice: "1000000000",
@@ -115,7 +116,7 @@ function makeEvidence(): AttackerProfitEvidence {
 
 test("reconstructs net profit from traced recipient flows, receipt gas, and builder payments", () => {
   const result = reconstructAttackerNetProfit(candidate, makeEvidence());
-  assert.equal(result.grossSwapValue, "200");
+  assert.equal(result.netSwapCashflowValue, "200");
   assert.equal(result.gasCost, "10");
   assert.equal(result.builderPayments, "2");
   assert.equal(result.netProfit, "188");
