@@ -49,6 +49,7 @@ export type LiveProtectedQuoteResponse = {
   sqrtPriceLimitX96: string;
   feePips: number;
   blockNumber: number;
+  blockHash: string;
   blockTimestamp: number;
   quotedAt: string;
   expiresAt: string;
