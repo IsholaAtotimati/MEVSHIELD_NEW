@@ -24,8 +24,31 @@ All storage reads used to construct a snapshot must be pinned to the same block 
 - Counterfactual loss requires replay against a reconstructed pre-attack state, not merely comparison with a stale quote.
 - PoolManager Swap deltas alone do not distinguish exact-input from exact-output execution. Victim counterfactual simulation must require transaction-decoding or execution-trace evidence, bound to the victim transaction, and verify the decoded input amount against the mined pool delta.
 - A replay attestation must bind the canonical block and target transaction, account for every preceding transaction (including reverted transactions), and state that both pool and initialized-tick state were captured immediately before the target.
-- The current attestation is structured caller-produced evidence, not a cryptographic proof. Until a trusted archive/fork replay adapter produces and independently validates it, historical state remains an explicit trust boundary.
+- Replay attestations are structured evidence, not cryptographic proofs. The archive RPC and its trace implementation remain trusted infrastructure.
+
+## Historical state reconstruction
+
+`backend/src/intelligence/historicalReplayAdapter.ts` implements a fail-closed archive trace adapter:
+
+1. Fetch the canonical target block and its parent by hash; verify block number continuity, chain ID, target transaction index, and hash.
+2. Request `debug_traceBlockByHash` using Geth's `prestateTracer` with `diffMode: true`.
+3. Require one ordered trace result for every transaction in the block and receipts for every transaction preceding the target. Reverted transactions are retained in the replay record.
+4. Read PoolManager storage at the parent block, then apply each preceding transaction's PoolManager storage pre/post diffs in order. A diff whose pre-value does not continue from the previous state is rejected.
+5. Decode the pool slot0 and active liquidity from the reconstructed storage. The tick provider lazily reconstructs bitmap and tick storage using the same parent baseline plus ordered diffs.
+6. Return the reconstructed snapshot, tick provider, and replay attestation for the counterfactual engine.
+
+The adapter requires an archive/debug RPC that supports `debug_traceBlockByHash` and Geth's `prestateTracer` diff mode. Providers that do not support this method, return partial traces, omit receipts, or return inconsistent storage diffs fail closed. It is not enabled in the live monitor or API by default.
+
+### Reconstruction limits
+
+- This adapter reconstructs PoolManager storage. It does not replay arbitrary hook contracts, external contracts, token behavior, oracle state, or other dependencies.
+- The counterfactual assumes the victim's fee and relevant hook behavior can be held constant. Dynamic-fee pools and hooks whose state changes affect swap execution require additional replay coverage before the result can be treated as reliable.
+- The RPC provider is trusted to execute the canonical block correctly and return truthful traces. The attestation validator checks structure and consistency; it cannot independently prove the RPC's execution.
+- The victim exact-input evidence must still come from a trusted transaction decoder or execution-trace source, bound to the victim hash and matching the mined PoolManager input delta.
+- The simulator estimates victim output loss only. It does not calculate attacker net profit or prove malicious intent.
 
 ## Current scope
 
-Milestone 1 establishes block-pinned pool-state provenance and quote provenance. The branch includes mined swap decoding, a low-confidence sandwich-candidate screen, a victim-output counterfactual simulator, and validation of caller-produced replay attestations. It does not yet include a trusted archive/fork replay adapter, live intelligence-monitor integration, pending-transaction monitoring, or realized-profit attribution.
+The branch includes block-pinned quote provenance, mined PoolManager Swap decoding, a low-confidence sandwich-candidate screen, historical PoolManager state reconstruction from archive traces, replay-attestation validation, and a victim exact-input counterfactual simulator.
+
+It does not yet include live intelligence-monitor/API integration, pending-transaction monitoring, general hook/external-state replay, or realized attacker-profit attribution. Those remain separate work and must not be implied by a successful counterfactual calculation.
