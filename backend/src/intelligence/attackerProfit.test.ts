@@ -134,6 +134,7 @@ function profitRpc(overrides: {
   receiptTransactionHash?: string;
   canonicalHashAfterReceipt?: string;
 } = {}): AttackerProfitRpc {
+  let canonicalLookupCount = 0;
   return {
     async send(method, params) {
       if (method === "eth_chainId") return "0xaa36a7";
@@ -145,10 +146,11 @@ function profitRpc(overrides: {
         };
       }
       if (method === "eth_getBlockByNumber") {
-        return {
-          hash: overrides.canonicalHashAfterReceipt ?? overrides.canonicalHash ?? blockHash,
-          number: "0x64",
-        };
+        canonicalLookupCount += 1;
+        const hash = canonicalLookupCount > 1
+          ? overrides.canonicalHashAfterReceipt ?? overrides.canonicalHash ?? blockHash
+          : overrides.canonicalHash ?? blockHash;
+        return { hash, number: "0x64" };
       }
       if (method === "eth_getTransactionReceipt") {
         const isFront = params[0] === frontHash;
