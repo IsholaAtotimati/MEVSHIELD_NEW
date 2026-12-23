@@ -83,6 +83,11 @@ function replayAttestation(overrides: Partial<HistoricalReplayAttestation> = {})
 
 function preFrontRun(overrides: Partial<PreFrontRunPoolState> = {}): PreFrontRunPoolState {
   return {
+    victimExecutionMode: {
+      mode: "exact_input",
+      source: "execution_trace",
+      transactionHash: candidate.victim.transactionHash,
+    },
     snapshot: {
       sqrtPriceX96: 1n << 96n,
       tick: 0,
@@ -261,5 +266,31 @@ test("rejects duplicate transaction hashes anywhere in the canonical block", () 
       },
     ),
     /must be unique/,
+  );
+});
+
+
+test("rejects counterfactual reconstruction without exact-input execution evidence", async () => {
+  const { victimExecutionMode: _ignored, ...withoutEvidence } = preFrontRun();
+  await assert.rejects(
+    reconstructVictimCounterfactual(candidate, withoutEvidence as PreFrontRunPoolState, 60),
+    /exact-input mode must be established/,
+  );
+});
+
+test("rejects exact-input evidence bound to a different transaction", async () => {
+  await assert.rejects(
+    reconstructVictimCounterfactual(
+      candidate,
+      preFrontRun({
+        victimExecutionMode: {
+          mode: "exact_input",
+          source: "decoded_transaction",
+          transactionHash: `0x${"9".repeat(64)}`,
+        },
+      }),
+      60,
+    ),
+    /same victim transaction/,
   );
 });
