@@ -100,6 +100,27 @@ test("an RPC failure is a pool-state error and not a numeric estimate", async ()
   );
 });
 
+test("pool snapshot pins slot0 and liquidity reads to the same block", async () => {
+  const slots = poolStateSlots(POOL_ID);
+  const blockTags: Array<number | undefined> = [];
+  const blockHash = "0x" + "ab".repeat(32);
+  const state = await readProtectedPoolState({
+    rpcUrl: "https://rpc.example.invalid",
+    poolManager: "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+    poolId: POOL_ID,
+    chainId: 11155111,
+    fallbackFeePips: 3000n,
+    readBlock: async () => ({ number: 123456, hash: blockHash }),
+    call: async (slot, blockTag) => {
+      blockTags.push(blockTag);
+      return slot === slots.slot0 ? OBSERVED_SLOT0_WORD : OBSERVED_LIQUIDITY_WORD;
+    },
+  });
+  assert.deepEqual(blockTags, [123456, 123456]);
+  assert.equal(state.blockNumber, 123456);
+  assert.equal(state.blockHash, blockHash);
+});
+
 test("createProtectedPoolReader fails closed when no RPC is configured", async () => {
   const read = createProtectedPoolReader(
     {},
