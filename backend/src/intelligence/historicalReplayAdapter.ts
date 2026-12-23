@@ -120,6 +120,11 @@ export async function reconstructPreFrontRunPoolState(
     throw new HistoricalReplayUnavailableError("Target transaction is not at the declared index in the requested canonical block.");
   }
 
+  const normalizedCanonicalHashes = (canonicalHashes as string[]).map((hash) => hash.toLowerCase());
+  if (new Set(normalizedCanonicalHashes).size !== normalizedCanonicalHashes.length) {
+    throw new HistoricalReplayUnavailableError("Canonical block transaction hashes must be unique.");
+  }
+
   const traces = await rpc.send("debug_traceBlockByHash", [
     request.blockHash,
     { tracer: "prestateTracer", tracerConfig: { diffMode: true } },
@@ -264,6 +269,11 @@ export async function reconstructPreFrontRunPoolState(
       return [(nextCompressed + leastSignificantBit - bitPosition) * tickSpacing, true];
     },
   };
+
+  const canonicalBlockAfterReplay = await rpc.send("eth_getBlockByNumber", [block.number, false]) as RpcBlock | null;
+  if (canonicalBlockAfterReplay?.hash?.toLowerCase() !== request.blockHash.toLowerCase()) {
+    throw new HistoricalReplayUnavailableError("Canonical block changed during historical state reconstruction.");
+  }
 
   const attestation: HistoricalReplayAttestation = {
     method: "archive_block_replay",
