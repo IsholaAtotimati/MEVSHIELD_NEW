@@ -44,7 +44,7 @@ function swap(
 
 const swaps = [
   swap(2, attacker, "1000", "-900"),
-  swap(3, victimSender, "-500", "450"),
+  swap(3, victimSender, "-400", "450"),
   swap(4, attacker, "-950", "850"),
 ];
 const candidate = detectSandwichCandidates(swaps)[0]!;
@@ -85,14 +85,14 @@ test("reconstructs victim output against the supplied pre-front-run pool state",
   );
 
   assert.equal(result.kind, "victim_counterfactual_loss");
-  assert.equal(result.actualAmountOut, "450");
-  assert.equal(result.inputAmount, "500");
+  assert.equal(result.actualAmountOut, "400");
+  assert.equal(result.inputAmount, "450");
   assert.equal(result.zeroForOne, false);
   assert.ok(BigInt(result.counterfactualAmountOut) > 0n);
   assert.equal(
     BigInt(result.estimatedVictimLoss),
-    BigInt(result.counterfactualAmountOut) > 450n
-      ? BigInt(result.counterfactualAmountOut) - 450n
+    BigInt(result.counterfactualAmountOut) > 400n
+      ? BigInt(result.counterfactualAmountOut) - 400n
       : 0n,
   );
   assert.equal(result.confidence, "low");
@@ -122,12 +122,10 @@ test("rejects a state from a different block hash", async () => {
 });
 
 test("rejects invalid victim deltas rather than guessing exact-input direction", async () => {
-  const invalidCandidate = detectSandwichCandidates([
-    swaps[0]!,
-    { ...swaps[1]!, amount0: "0", amount1: "450" },
-    swaps[2]!,
-  ])[0];
-  assert.ok(invalidCandidate);
+  const invalidCandidate = {
+    ...candidate,
+    victim: { ...candidate.victim, amount0: "0" },
+  };
   await assert.rejects(
     reconstructVictimCounterfactual(invalidCandidate, preFrontRun(), 60),
     /valid exact-input two-token swap delta/,
