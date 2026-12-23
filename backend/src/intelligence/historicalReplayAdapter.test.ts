@@ -3,6 +3,9 @@ import test from "node:test";
 import { getAddress } from "ethers";
 
 import { poolStorageSlots } from "../risk/v4Quote.js";
+import { detectSandwichCandidates } from "./sandwichCandidate.js";
+import { reconstructVictimCounterfactual } from "./victimCounterfactual.js";
+import type { NormalizedPoolManagerSwap } from "./swapEvent.js";
 import {
   HistoricalReplayUnavailableError,
   reconstructPreFrontRunPoolState,
@@ -182,4 +185,58 @@ test("rejects a target hash that is not at the declared canonical block index", 
     }),
     /not at the declared index/,
   );
+});
+
+
+test("feeds the reconstructed archive state directly into victim counterfactual simulation", async () => {
+  const makeSwap = (
+    transactionIndex: number,
+    sender: string,
+    amount0: string,
+    amount1: string,
+  ): NormalizedPoolManagerSwap => ({
+    kind: "uniswap_v4_pool_manager_swap",
+    chainId: 11155111,
+    poolManager: manager,
+    poolId,
+    sender,
+    amount0,
+    amount1,
+    sqrtPriceX96: (1n << 96n).toString(),
+    liquidity: replayedLiquidity.toString(),
+    tick: 0,
+    feePips: 3000,
+    blockNumber: 100,
+    blockHash,
+    transactionHash: txHashes[transactionIndex]!,
+    transactionIndex,
+    logIndex: transactionIndex,
+  });
+  const attacker = getAddress("0x2222222222222222222222222222222222222222");
+  const victim = getAddress("0x3333333333333333333333333333333333333333");
+  const candidate = detectSandwichCandidates([
+    makeSwap(0, attacker, "1000", "-900"),
+    makeSwap(1, victim, "-400", "450"),
+    makeSwap(2, attacker, "-950", "850"),
+  ])[0];
+  assert.ok(candidate);
+
+  const historicalState = await reconstructPreFrontRunPoolState(mockRpc(), {
+    ...request,
+    targetTransactionIndex: 0,
+    targetTransactionHash: txHashes[0]!,
+    victimExecutionMode: {
+      mode: "exact_input",
+      source: "execution_trace",
+      transactionHash: txHashes[1]!,
+      inputAmount: "450",
+    },
+  });
+  const measurement = await reconstructVictimCounterfactual(candidate, historicalState, 60);
+
+  assert.equal(measurement.victimTransactionHash, txHashes[1]);
+  assert.equal(measurement.actualAmountOut, "400");
+  assert.equal(measurement.inputAmount, "450");
+  assert.ok(BigInt(measurement.counterfactualAmountOut) > 0n);
+  assert.equal(measurement.stateBasis, "immediately_before_suspected_front_run");
 });
