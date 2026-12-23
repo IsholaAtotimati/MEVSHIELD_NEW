@@ -214,6 +214,7 @@ export function parseLiveProtectedQuoteBody(
   const priceImpactBps = record.priceImpactBps;
   const feePips = record.feePips;
   const blockNumber = record.blockNumber;
+  const blockHash = record.blockHash;
   const blockTimestamp = record.blockTimestamp;
   const sqrtPrice = state.sqrtPriceX96;
   const tick = state.tick;
@@ -241,6 +242,8 @@ export function parseLiveProtectedQuoteBody(
     typeof blockNumber !== "number" ||
     !Number.isSafeInteger(blockNumber) ||
     blockNumber < 0 ||
+    typeof blockHash !== "string" ||
+    !/^0x[0-9a-fA-F]{64}$/.test(blockHash) ||
     typeof blockTimestamp !== "number" ||
     !Number.isSafeInteger(blockTimestamp) ||
     blockTimestamp < 0 ||
@@ -278,6 +281,7 @@ export function parseLiveProtectedQuoteBody(
     sqrtPriceLimitX96,
     feePips,
     blockNumber,
+    blockHash,
     blockTimestamp,
     quotedAt,
     expiresAt,
