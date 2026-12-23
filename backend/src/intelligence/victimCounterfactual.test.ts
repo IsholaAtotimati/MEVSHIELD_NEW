@@ -233,3 +233,33 @@ test("rejects replayed transaction hashes that differ from the canonical block",
     /contiguous from transaction index zero/,
   );
 });
+
+
+test("rejects duplicate transaction hashes anywhere in the canonical block", () => {
+  const duplicateHash = `0x${"8".repeat(64)}`;
+  assert.throws(
+    () => validateHistoricalReplayAttestation(
+      replayAttestation({
+        canonicalTransactionHashes: [
+          duplicateHash,
+          duplicateHash,
+          swap(2, attacker, "1000", "-900").transactionHash,
+          swap(3, victimSender, "-400", "450").transactionHash,
+          swap(4, attacker, "-950", "850").transactionHash,
+        ],
+        replayedTransactions: [
+          { transactionIndex: 0, transactionHash: duplicateHash, status: "success" },
+          { transactionIndex: 1, transactionHash: duplicateHash, status: "success" },
+        ],
+      }),
+      {
+        chainId: 11155111,
+        blockNumber: 100,
+        blockHash,
+        targetTransactionIndex: 2,
+        targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,
+      },
+    ),
+    /must be unique/,
+  );
+});
