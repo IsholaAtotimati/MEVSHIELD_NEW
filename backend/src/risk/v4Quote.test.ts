@@ -85,6 +85,7 @@ test("protected quote authorization is shared across store instances and checks 
     sqrtPriceLimitX96: "123",
     feePips: 3000,
     blockNumber: 1,
+    blockHash: "0x" + "00".repeat(32),
     blockTimestamp: Math.floor(Date.now() / 1000),
     quotedAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 10_000).toISOString(),
