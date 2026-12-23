@@ -99,6 +99,7 @@ type ProfitRpcBlock = {
 };
 
 type ProfitRpcReceipt = {
+  transactionHash?: string;
   blockHash?: string;
   transactionIndex?: string;
   gasUsed?: string;
@@ -175,6 +176,7 @@ export async function reconstructAttackerNetProfitFromRpc(
     const receipt = await rpc.send("eth_getTransactionReceipt", [expected.hash]) as ProfitRpcReceipt | null;
     if (
       !receipt ||
+      receipt.transactionHash?.toLowerCase() !== expected.hash.toLowerCase() ||
       receipt.blockHash?.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       typeof receipt.transactionIndex !== "string" ||
       !/^0x[0-9a-fA-F]+$/.test(receipt.transactionIndex) ||
@@ -197,6 +199,10 @@ export async function reconstructAttackerNetProfitFromRpc(
       nativeAssetAddress: evidence.nativeAssetAddress,
       receiptStatus: receipt.status === "0x1" ? "success" : "reverted",
     });
+  }
+  const canonicalBlockAfterReceipts = await rpc.send("eth_getBlockByNumber", [block.number, false]) as ProfitRpcBlock | null;
+  if (canonicalBlockAfterReceipts?.hash?.toLowerCase() !== candidate.blockHash.toLowerCase()) {
+    throw new AttackerProfitReconstructionError("Candidate block changed canonical status during receipt reconstruction.");
   }
   if (!validAddress(evidence.nativeAssetAddress)) {
     throw new AttackerProfitReconstructionError("RPC-backed profit evidence must identify a valid chain-native gas asset.");
