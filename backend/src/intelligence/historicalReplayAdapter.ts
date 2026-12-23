@@ -81,6 +81,10 @@ export async function reconstructPreFrontRunPoolState(
   }
 
   const manager = getAddress(request.poolManager);
+  const actualChainId = BigInt(await rpc.send("eth_chainId", []));
+  if (actualChainId !== BigInt(request.chainId)) {
+    throw new HistoricalReplayUnavailableError("Archive RPC is connected to a different chain.");
+  }
   const block = await rpc.send("eth_getBlockByHash", [request.blockHash, true]) as RpcBlock | null;
   if (
     !block ||
@@ -171,8 +175,8 @@ export async function reconstructPreFrontRunPoolState(
     let current = BigInt(baseline);
     for (let index = 0; index < orderedTraces.length; index += 1) {
       const result = orderedTraces[index]!.result!;
-      const before = result.pre![manager];
-      const after = result.post![manager];
+      const before = findAccountState(result.pre!, manager);
+      const after = findAccountState(result.post!, manager);
       const beforeValue = findStorageValue(before?.storage, slotHex);
       const afterValue = findStorageValue(after?.storage, slotHex);
       if (beforeValue !== undefined || afterValue !== undefined) {
@@ -272,6 +276,14 @@ export class HistoricalReplayUnavailableError extends Error {
     super(message);
     this.name = "HistoricalReplayUnavailableError";
   }
+}
+
+function findAccountState(
+  accounts: Record<string, AccountStateDiff>,
+  address: string,
+): AccountStateDiff | undefined {
+  const key = Object.keys(accounts).find((candidate) => candidate.toLowerCase() === address.toLowerCase());
+  return key ? accounts[key] : undefined;
 }
 
 function findStorageValue(
