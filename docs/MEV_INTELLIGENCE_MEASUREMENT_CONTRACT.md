@@ -22,7 +22,9 @@ All storage reads used to construct a snapshot must be pinned to the same block 
 - A missing pending-transaction feed is reported as unknown or not observed, never as proof of safety.
 - A simulated scenario must not be labelled as an observed attack.
 - Counterfactual loss requires replay against a reconstructed pre-attack state, not merely comparison with a stale quote.
+- A replay attestation must bind the canonical block and target transaction, account for every preceding transaction (including reverted transactions), and state that both pool and initialized-tick state were captured immediately before the target.
+- The current attestation is structured caller-produced evidence, not a cryptographic proof. Until a trusted archive/fork replay adapter produces and independently validates it, historical state remains an explicit trust boundary.
 
 ## Current scope
 
-Milestone 1 establishes block-pinned pool-state provenance and quote provenance. It does not yet implement pending-transaction monitoring, sandwich detection, counterfactual replay, or realized-profit attribution.
+Milestone 1 establishes block-pinned pool-state provenance and quote provenance. The branch includes mined swap decoding, a low-confidence sandwich-candidate screen, a victim-output counterfactual simulator, and validation of caller-produced replay attestations. It does not yet include a trusted archive/fork replay adapter, live intelligence-monitor integration, pending-transaction monitoring, or realized-profit attribution.
