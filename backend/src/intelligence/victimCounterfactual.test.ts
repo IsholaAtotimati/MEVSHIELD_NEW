@@ -87,6 +87,7 @@ function preFrontRun(overrides: Partial<PreFrontRunPoolState> = {}): PreFrontRun
       mode: "exact_input",
       source: "execution_trace",
       transactionHash: candidate.victim.transactionHash,
+      inputAmount: "450",
     },
     snapshot: {
       sqrtPriceX96: 1n << 96n,
@@ -287,10 +288,30 @@ test("rejects exact-input evidence bound to a different transaction", async () =
           mode: "exact_input",
           source: "decoded_transaction",
           transactionHash: `0x${"9".repeat(64)}`,
+          inputAmount: "450",
         },
       }),
       60,
     ),
     /same victim transaction/,
+  );
+});
+
+
+test("rejects execution evidence whose input amount differs from the mined pool delta", async () => {
+  await assert.rejects(
+    reconstructVictimCounterfactual(
+      candidate,
+      preFrontRun({
+        victimExecutionMode: {
+          mode: "exact_input",
+          source: "execution_trace",
+          transactionHash: candidate.victim.transactionHash,
+          inputAmount: "451",
+        },
+      }),
+      60,
+    ),
+    /does not match the mined PoolManager input delta/,
   );
 });
