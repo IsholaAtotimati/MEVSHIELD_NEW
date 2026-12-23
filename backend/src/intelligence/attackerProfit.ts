@@ -16,6 +16,7 @@ export type TracedBeneficiaryBalanceDelta = {
 
 export type TracedGasCost = {
   transactionHash: string;
+  transactionIndex: number;
   blockHash: string;
   gasUsed: string;
   effectiveGasPrice: string;
@@ -73,7 +74,7 @@ export type AttackerNetProfitMeasurement = {
   profitRecipientAddress: string;
   quoteCurrency: string;
   quoteDecimals: number;
-  grossSwapValue: string;
+  netSwapCashflowValue: string;
   gasCost: string;
   builderPayments: string;
   netProfit: string;
@@ -154,8 +155,9 @@ export function reconstructAttackerNetProfit(
     !evidence.attribution ||
     !evidence.attribution.sameRecipientConfirmed ||
     !["execution_trace", "explicit_transaction_attribution"].includes(evidence.attribution.source) ||
+    !Array.isArray(evidence.attribution.transactionHashes) ||
     evidence.attribution.transactionHashes.length !== 2 ||
-    evidence.attribution.transactionHashes.some((hash, index) => hash.toLowerCase() !== requiredHashes[index]) ||
+    evidence.attribution.transactionHashes.some((hash, index) => typeof hash !== "string" || hash.toLowerCase() !== requiredHashes[index]) ||
     !Array.isArray(evidence.beneficiaryBalanceDeltas) ||
     !Array.isArray(evidence.gasCosts) ||
     !Array.isArray(evidence.builderPayments) ||
@@ -201,6 +203,7 @@ export function reconstructAttackerNetProfit(
       item.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       !validHash(item.transactionHash) ||
       !validHash(item.blockHash) ||
+      item.transactionIndex !== (item.transactionHash.toLowerCase() === requiredHashes[0] ? frontRun.transactionIndex : backRun.transactionIndex) ||
       !validAddress(item.nativeAssetAddress) ||
       !UINT.test(item.gasUsed) ||
       !UINT.test(item.effectiveGasPrice) ||
@@ -269,12 +272,12 @@ export function reconstructAttackerNetProfit(
   const quoteDecimals = [...quoteDecimalsSet][0]!;
 
   const assetTotals = new Map<string, bigint>();
-  let grossSwapValue = 0n;
+  let netSwapCashflowValue = 0n;
   for (const flow of flows) {
     const key = flow.assetAddress.toLowerCase();
     const amount = BigInt(flow.amountDelta);
     assetTotals.set(key, (assetTotals.get(key) ?? 0n) + amount);
-    grossSwapValue += valuationValue(amount, valuationMap.get(key)!, quoteDecimals, false);
+    netSwapCashflowValue += valuationValue(amount, valuationMap.get(key)!, quoteDecimals, false);
   }
 
   let gasCost = 0n;
@@ -293,7 +296,7 @@ export function reconstructAttackerNetProfit(
     );
   }
 
-  const netProfit = grossSwapValue - gasCost - builderPayments;
+  const netProfit = netSwapCashflowValue - gasCost - builderPayments;
   return {
     kind: "attacker_net_profit_reconstruction",
     chainId: candidate.chainId,
@@ -305,7 +308,7 @@ export function reconstructAttackerNetProfit(
     profitRecipientAddress: recipient,
     quoteCurrency,
     quoteDecimals,
-    grossSwapValue: grossSwapValue.toString(),
+    netSwapCashflowValue: netSwapCashflowValue.toString(),
     gasCost: gasCost.toString(),
     builderPayments: builderPayments.toString(),
     netProfit: netProfit.toString(),
@@ -314,7 +317,7 @@ export function reconstructAttackerNetProfit(
       netAmountDelta: amount.toString(),
     })),
     evidence: [
-      "Recipient balance deltas are supplied by transaction-level execution traces for both outer candidate transactions.",
+      "Recipient balance deltas are supplied by transaction-level execution traces for the outer candidate transactions; their signed value is net swap cash flow, not gross proceeds.",
       "Gas costs are calculated from each mined receipt's gasUsed multiplied by effectiveGasPrice.",
       "Builder payments are included only when explicitly identified in complete execution traces.",
       "Every asset is valued using a block-matched rational price observation in one quote currency.",
