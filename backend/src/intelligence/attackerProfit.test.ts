@@ -116,7 +116,7 @@ function makeEvidence(): AttackerProfitEvidence {
 
 test("reconstructs net profit from traced recipient flows, receipt gas, and builder payments", () => {
   const result = reconstructAttackerNetProfit(candidate, makeEvidence());
-  assert.equal(result.netSwapCashflowValue, "200");
+  assert.equal(result.netRecipientAssetDeltaValue, "200");
   assert.equal(result.gasCost, "10");
   assert.equal(result.builderPayments, "2");
   assert.equal(result.netProfit, "188");
@@ -131,6 +131,15 @@ test("does not infer attacker profit from victim loss or swap event deltas alone
   assert.throws(
     () => reconstructAttackerNetProfit(candidate, evidence),
     AttackerProfitReconstructionError,
+  );
+});
+
+test("rejects zero-valued signed balance deltas", () => {
+  const evidence = makeEvidence();
+  evidence.beneficiaryBalanceDeltas[0]!.amountDelta = "-0";
+  assert.throws(
+    () => reconstructAttackerNetProfit(candidate, evidence),
+    /Beneficiary balance deltas/,
   );
 });
 
@@ -186,7 +195,7 @@ test("rounds negative asset cash flows away from zero to avoid overstating profi
     },
   ];
   const result = reconstructAttackerNetProfit(candidate, evidence);
-  assert.equal(result.netSwapCashflowValue, "-1");
+  assert.equal(result.netRecipientAssetDeltaValue, "-1");
 });
 
 test("requires exactly one mined gas receipt per outer transaction", () => {
