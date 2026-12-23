@@ -72,6 +72,15 @@ function makeEvidence(): AttackerProfitEvidence {
         source: "execution_trace",
         excludesExecutionCosts: true,
       },
+      {
+        transactionHash: backHash,
+        blockHash,
+        accountAddress: recipient,
+        assetAddress: token,
+        amountDelta: "1",
+        source: "execution_trace",
+        excludesExecutionCosts: true,
+      },
     ],
     gasCosts: [frontHash, backHash].map((transactionHash) => ({
       transactionHash,
