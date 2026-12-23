@@ -330,6 +330,7 @@ export function reconstructAttackerNetProfit(
       item.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       item.transactionIndex !== (item.transactionHash.toLowerCase() === requiredHashes[0] ? frontRun.transactionIndex : backRun.transactionIndex) ||
       !validAddress(item.nativeAssetAddress) ||
+      item.nativeAssetAddress.toLowerCase() !== evidence.nativeAssetAddress.toLowerCase() ||
       !UINT.test(item.gasUsed) ||
       BigInt(item.gasUsed) === 0n ||
       !UINT.test(item.effectiveGasPrice) ||
