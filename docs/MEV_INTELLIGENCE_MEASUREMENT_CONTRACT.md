@@ -51,4 +51,6 @@ The adapter requires an archive/debug RPC that supports `debug_traceBlockByHash`
 
 The branch includes block-pinned quote provenance, mined PoolManager Swap decoding, a low-confidence sandwich-candidate screen, historical PoolManager state reconstruction from archive traces, replay-attestation validation, and a victim exact-input counterfactual simulator.
 
-It does not yet include live intelligence-monitor/API integration, pending-transaction monitoring, general hook/external-state replay, or realized attacker-profit attribution. Those remain separate work and must not be implied by a successful counterfactual calculation.
+M5 adds an evidence-driven attacker net-profit calculator. It requires trace-derived balance changes for one nominated profit recipient across both outer candidate transactions, actual receipt gas costs, complete builder-payment trace coverage, and block-matched asset valuations. It deliberately does not infer attacker profit from victim loss or PoolManager event deltas. The calculator reports low confidence and retains explicit exclusions for off-chain financing, inventory hedging, rebates, private order-flow payments, and liquidation impact. Its trace/attribution evidence is supplied by a trusted caller; it is not yet wired to a production trace ingestion service.
+
+The branch still does not include live intelligence-monitor/API integration, pending-transaction monitoring, or general hook/external-state replay. A successful profit calculation is not proof of malicious intent or beneficial ownership of the nominated recipient.
