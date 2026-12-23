@@ -55,6 +55,11 @@ export function validateHistoricalReplayAttestation(
   },
 ): void {
   if (
+    !attestation ||
+    typeof attestation.blockHash !== "string" ||
+    typeof attestation.parentBlockHash !== "string" ||
+    typeof attestation.targetTransactionHash !== "string" ||
+    !Array.isArray(attestation.replayedTransactions) ||
     attestation.method !== "archive_block_replay" ||
     attestation.chainId !== expected.chainId ||
     attestation.blockNumber !== expected.blockNumber ||
