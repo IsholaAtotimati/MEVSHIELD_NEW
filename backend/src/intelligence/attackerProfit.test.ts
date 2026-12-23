@@ -180,15 +180,13 @@ test("rounds negative asset cash flows away from zero to avoid overstating profi
       blockHash,
       accountAddress: recipient,
       assetAddress: token,
-      amountDelta: "0",
+      amountDelta: "-2",
       source: "execution_trace",
       excludesExecutionCosts: true,
     },
   ];
-  assert.throws(
-    () => reconstructAttackerNetProfit(candidate, evidence),
-    /Beneficiary balance deltas/,
-  );
+  const result = reconstructAttackerNetProfit(candidate, evidence);
+  assert.equal(result.netSwapCashflowValue, "-1");
 });
 
 test("requires exactly one mined gas receipt per outer transaction", () => {
