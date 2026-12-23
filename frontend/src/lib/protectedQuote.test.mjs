@@ -38,6 +38,7 @@ function availableQuote(quotedAtMs = now) {
     sqrtPriceLimitX96: "1",
     quoteId: `0x${"11".repeat(32)}`,
     blockNumber: 1,
+    blockHash: `0x${"22".repeat(32)}`,
     blockTimestamp: 100,
     expiresAtMs: quotedAtMs + 15_000,
     quotedAtMs,
