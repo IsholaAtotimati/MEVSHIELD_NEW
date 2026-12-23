@@ -22,6 +22,7 @@ All storage reads used to construct a snapshot must be pinned to the same block 
 - A missing pending-transaction feed is reported as unknown or not observed, never as proof of safety.
 - A simulated scenario must not be labelled as an observed attack.
 - Counterfactual loss requires replay against a reconstructed pre-attack state, not merely comparison with a stale quote.
+- PoolManager Swap deltas alone do not distinguish exact-input from exact-output execution. Victim counterfactual simulation must require transaction-decoding or execution-trace evidence, bound to the victim transaction, and verify the decoded input amount against the mined pool delta.
 - A replay attestation must bind the canonical block and target transaction, account for every preceding transaction (including reverted transactions), and state that both pool and initialized-tick state were captured immediately before the target.
 - The current attestation is structured caller-produced evidence, not a cryptographic proof. Until a trusted archive/fork replay adapter produces and independently validates it, historical state remains an explicit trust boundary.
 
