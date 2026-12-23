@@ -118,6 +118,7 @@ export type ProtectedV4Quote = {
   sqrtPriceLimitX96: string;
   feePips: number;
   blockNumber: number;
+  blockHash: string;
   blockTimestamp: number;
   quotedAt: string;
   expiresAt: string;
@@ -591,6 +592,9 @@ export async function readProtectedV4Quote(
   try {
     const block = await readLatestQuoteBlock(provider);
     const blockNumber = block.number;
+    if (!block.hash) {
+      throw new RpcUnavailableError("RPC did not return a canonical block hash for the quote snapshot.");
+    }
 
     const slots = poolStorageSlots(pool.poolId);
     const [slot0Word, liquidityWord] = await Promise.all([
@@ -659,6 +663,7 @@ export async function readProtectedV4Quote(
           "uint256",
           "uint16",
           "uint32",
+          "bytes32",
           "uint64",
           "uint24",
         ],
@@ -672,6 +677,7 @@ export async function readProtectedV4Quote(
           minAmountOut,
           input.slippageBps,
           blockNumber,
+          block.hash,
           block.timestamp,
           feePips,
         ],
@@ -688,6 +694,7 @@ export async function readProtectedV4Quote(
       sqrtPriceLimitX96: sqrtPriceLimitX96.toString(),
       feePips,
       blockNumber,
+      blockHash: block.hash,
       blockTimestamp: block.timestamp,
       quotedAt: new Date(block.timestamp * 1000).toISOString(),
       expiresAt: new Date((block.timestamp + 15) * 1000).toISOString(),
