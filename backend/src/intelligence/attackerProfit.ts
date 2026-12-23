@@ -116,6 +116,7 @@ export async function reconstructAttackerNetProfitFromRpc(
   rpc: AttackerProfitRpc,
   evidence: Omit<AttackerProfitEvidence, "gasCosts">,
 ): Promise<AttackerNetProfitMeasurement> {
+  const { frontRun, backRun } = candidate;
   if (
     !validHash(candidate.blockHash) ||
     !validHash(frontRun.transactionHash) ||
@@ -296,7 +297,7 @@ export function reconstructAttackerNetProfit(
 
   const expectedHashSet = new Set(requiredHashes);
   const flows = evidence.beneficiaryBalanceDeltas;
-  if (flows.length === 0 || requiredHashes.some((hash) => !flows.some((flow) => flow.transactionHash.toLowerCase() === hash)) || flows.some((flow) =>
+  if (flows.length === 0 || requiredHashes.some((hash) => !flows.some((flow) => typeof flow.transactionHash === "string" && flow.transactionHash.toLowerCase() === hash)) || flows.some((flow) =>
     !validHash(flow.transactionHash) ||
     !validHash(flow.blockHash) ||
     !expectedHashSet.has(flow.transactionHash.toLowerCase()) ||
@@ -315,7 +316,7 @@ export function reconstructAttackerNetProfit(
   const gas = evidence.gasCosts;
   if (
     gas.length !== 2 ||
-    requiredHashes.some((hash) => gas.filter((item) => item.transactionHash.toLowerCase() === hash).length !== 1) ||
+    requiredHashes.some((hash) => gas.filter((item) => typeof item.transactionHash === "string" && item.transactionHash.toLowerCase() === hash).length !== 1) ||
     gas.some((item) =>
       !validHash(item.transactionHash) ||
       !validHash(item.blockHash) ||
@@ -355,8 +356,8 @@ export function reconstructAttackerNetProfit(
     }
     const key = valuation.assetAddress.toLowerCase();
     if (
-      valuation.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       !validHash(valuation.blockHash) ||
+      valuation.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       !UINT.test(valuation.priceNumerator) ||
       !UINT.test(valuation.priceDenominator) ||
       BigInt(valuation.priceNumerator) === 0n ||
