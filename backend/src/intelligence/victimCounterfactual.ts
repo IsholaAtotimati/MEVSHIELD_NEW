@@ -32,6 +32,7 @@ export type VictimExecutionModeEvidence = {
   mode: "exact_input";
   source: "decoded_transaction" | "execution_trace";
   transactionHash: string;
+  inputAmount: string;
 };
 
 export type PreFrontRunPoolState = {
@@ -99,7 +100,9 @@ export async function reconstructVictimCounterfactual(
       preFrontRun.victimExecutionMode.source !== "execution_trace") ||
     typeof preFrontRun.victimExecutionMode.transactionHash !== "string" ||
     preFrontRun.victimExecutionMode.transactionHash.toLowerCase() !==
-      victim.transactionHash.toLowerCase()
+      victim.transactionHash.toLowerCase() ||
+    typeof preFrontRun.victimExecutionMode.inputAmount !== "string" ||
+    !/^[1-9][0-9]*$/.test(preFrontRun.victimExecutionMode.inputAmount)
   ) {
     throw new CounterfactualReconstructionError(
       "Victim exact-input mode must be established by transaction decoding or execution tracing for the same victim transaction.",
@@ -165,6 +168,12 @@ export async function reconstructVictimCounterfactual(
       "Victim swap input and output must both be positive.",
     );
   }
+
+  if (BigInt(preFrontRun.victimExecutionMode.inputAmount) !== amountIn) {
+    throw new CounterfactualReconstructionError(
+      "Decoded or traced victim input amount does not match the mined PoolManager input delta.",
+    );
+  }
   if (
     !Number.isInteger(tickSpacing) ||
     tickSpacing <= 0 ||
@@ -222,7 +231,7 @@ export async function reconstructVictimCounterfactual(
     confidence: "low",
     assumptions: [
       "The supplied pool snapshot and initialized-tick data represent the exact state immediately before the suspected front-run.",
-      "Exact-input mode is supplied by transaction decoding or execution tracing for the victim transaction; PoolManager Swap deltas alone do not distinguish exact-input from exact-output execution.",
+      "Exact-input mode and its specified input amount are supplied by transaction decoding or execution tracing for the victim transaction; PoolManager Swap deltas alone do not distinguish exact-input from exact-output execution.",
 
       "The counterfactual removes the suspected front-run while holding the victim input, pool fee, and pre-front-run liquidity configuration constant.",
     ],
