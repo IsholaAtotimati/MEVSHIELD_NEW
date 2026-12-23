@@ -41,6 +41,8 @@ function mockRpc(overrides: {
   traces?: unknown;
   parentLiquidity?: bigint;
   canonicalBlockHash?: string;
+  receiptBlockHash?: string;
+  receiptTransactionIndex?: string;
 } = {}): HistoricalReplayRpc {
   const traces = overrides.traces ?? [
     {
@@ -88,8 +90,8 @@ function mockRpc(overrides: {
       if (method === "eth_getTransactionReceipt") {
         return {
           status: params[0] === txHashes[1] ? "0x0" : "0x1",
-          blockHash,
-          transactionIndex: params[0] === txHashes[0] ? "0x0" : "0x1",
+          blockHash: overrides.receiptBlockHash ?? blockHash,
+          transactionIndex: overrides.receiptTransactionIndex ?? (params[0] === txHashes[0] ? "0x0" : "0x1"),
         };
       }
       if (method === "eth_getStorageAt") {
@@ -159,6 +161,34 @@ test("rejects an RPC connected to a different chain", async () => {
   await assert.rejects(
     reconstructPreFrontRunPoolState(mockRpc({ chainId: "0x1" }), request),
     HistoricalReplayUnavailableError,
+  );
+});
+
+test("rejects preceding receipts that do not match the target block position", async () => {
+  await assert.rejects(
+    reconstructPreFrontRunPoolState(
+      mockRpc({ receiptTransactionIndex: "0x2" }),
+      request,
+    ),
+    /does not match the canonical block and transaction index/,
+  );
+});
+
+test("rejects duplicate transaction hashes in the canonical block", async () => {
+  const duplicateTransactions = [txHashes[0], txHashes[0], txHashes[2]].map((hash) => ({ hash }));
+  const rpc = mockRpc();
+  const duplicateRpc: HistoricalReplayRpc = {
+    async send(method, params) {
+      if (method === "eth_getBlockByHash" && params[0] === blockHash) {
+        return { hash: blockHash, parentHash, number: "0x64", transactions: duplicateTransactions };
+      }
+      if (method === "eth_getBlockByNumber") return { hash: blockHash, number: "0x64", transactions: [] };
+      return rpc.send(method, params);
+    },
+  };
+  await assert.rejects(
+    reconstructPreFrontRunPoolState(duplicateRpc, request),
+    /transaction hashes must be unique/,
   );
 });
 
