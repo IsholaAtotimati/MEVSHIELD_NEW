@@ -61,6 +61,8 @@ export type AttackerProfitEvidence = {
   /** True only when complete traces were inspected for both transactions. */
   builderPaymentTraceComplete: true;
   valuations: ProfitAssetValuation[];
+  /** Chain-native asset used to value mined receipt gas costs. */
+  nativeAssetAddress: string;
 };
 
 export type AttackerNetProfitMeasurement = {
@@ -84,6 +86,107 @@ export type AttackerNetProfitMeasurement = {
   confidence: "low";
   attributionStatus: "reconstructed";
 };
+
+
+export type AttackerProfitRpc = {
+  send(method: string, params: unknown[]): Promise<unknown>;
+};
+
+type ProfitRpcBlock = {
+  hash?: string;
+  number?: string;
+  transactions?: Array<string | { hash?: string }>;
+};
+
+type ProfitRpcReceipt = {
+  blockHash?: string;
+  transactionIndex?: string;
+  gasUsed?: string;
+  effectiveGasPrice?: string;
+  status?: string;
+};
+
+/**
+ * RPC-backed entry point: obtains canonical block position and actual mined
+ * receipt gas for both outer transactions. Beneficiary balance deltas and
+ * builder-payment traces still require a trusted execution-trace adapter.
+ */
+export async function reconstructAttackerNetProfitFromRpc(
+  candidate: SandwichCandidate,
+  rpc: AttackerProfitRpc,
+  evidence: Omit<AttackerProfitEvidence, "gasCosts">,
+): Promise<AttackerNetProfitMeasurement> {
+  const chainId = await rpc.send("eth_chainId", []);
+  if (typeof chainId !== "string" || !/^0x[0-9a-fA-F]+$/.test(chainId) || BigInt(chainId) !== BigInt(candidate.chainId)) {
+    throw new AttackerProfitReconstructionError("Profit RPC is connected to a different or invalid chain.");
+  }
+  const block = await rpc.send("eth_getBlockByHash", [candidate.blockHash, false]) as ProfitRpcBlock | null;
+  if (
+    !block ||
+    block.hash?.toLowerCase() !== candidate.blockHash.toLowerCase() ||
+    !block.number ||
+    !Array.isArray(block.transactions)
+  ) {
+    throw new AttackerProfitReconstructionError("Profit RPC did not return the candidate's canonical block and transaction list.");
+  }
+  const canonicalBlock = await rpc.send("eth_getBlockByNumber", [block.number, false]) as ProfitRpcBlock | null;
+  if (
+    !canonicalBlock ||
+    canonicalBlock.hash?.toLowerCase() !== candidate.blockHash.toLowerCase() ||
+    canonicalBlock.number?.toLowerCase() !== block.number.toLowerCase()
+  ) {
+    throw new AttackerProfitReconstructionError("Candidate block hash is not canonical at its declared height.");
+  }
+  const blockNumber = Number(BigInt(block.number));
+  if (!Number.isSafeInteger(blockNumber) || blockNumber !== candidate.blockNumber) {
+    throw new AttackerProfitReconstructionError("Candidate block number does not match the canonical RPC block.");
+  }
+  const hashes = block.transactions.map((transaction) =>
+    typeof transaction === "string" ? transaction : transaction.hash,
+  );
+  if (hashes.some((hash) => typeof hash !== "string" || !validHash(hash))) {
+    throw new AttackerProfitReconstructionError("Canonical block contains an invalid transaction hash.");
+  }
+  const transactionPairs = [
+    { hash: frontRun.transactionHash, index: frontRun.transactionIndex },
+    { hash: backRun.transactionHash, index: backRun.transactionIndex },
+  ];
+  const gasCosts: TracedGasCost[] = [];
+  for (const expected of transactionPairs) {
+    if (hashes[expected.index]?.toLowerCase() !== expected.hash.toLowerCase()) {
+      throw new AttackerProfitReconstructionError("Candidate outer transaction does not occupy its declared canonical block index.");
+    }
+    const receipt = await rpc.send("eth_getTransactionReceipt", [expected.hash]) as ProfitRpcReceipt | null;
+    if (
+      !receipt ||
+      receipt.blockHash?.toLowerCase() !== candidate.blockHash.toLowerCase() ||
+      typeof receipt.transactionIndex !== "string" ||
+      !/^0x[0-9a-fA-F]+$/.test(receipt.transactionIndex) ||
+      BigInt(receipt.transactionIndex) !== BigInt(expected.index) ||
+      typeof receipt.gasUsed !== "string" ||
+      !/^0x[0-9a-fA-F]+$/.test(receipt.gasUsed) ||
+      BigInt(receipt.gasUsed) === 0n ||
+      typeof receipt.effectiveGasPrice !== "string" ||
+      !/^0x[0-9a-fA-F]+$/.test(receipt.effectiveGasPrice) ||
+      (receipt.status !== "0x0" && receipt.status !== "0x1")
+    ) {
+      throw new AttackerProfitReconstructionError("A mined outer-transaction receipt is missing or has invalid block, index, gas, or status evidence.");
+    }
+    gasCosts.push({
+      transactionHash: expected.hash,
+      transactionIndex: expected.index,
+      blockHash: candidate.blockHash,
+      gasUsed: BigInt(receipt.gasUsed).toString(),
+      effectiveGasPrice: BigInt(receipt.effectiveGasPrice).toString(),
+      nativeAssetAddress: evidence.nativeAssetAddress,
+      receiptStatus: receipt.status === "0x1" ? "success" : "reverted",
+    });
+  }
+  if (!validAddress(evidence.nativeAssetAddress)) {
+    throw new AttackerProfitReconstructionError("RPC-backed profit evidence must identify a valid chain-native gas asset.");
+  }
+  return reconstructAttackerNetProfit(candidate, { ...evidence, gasCosts });
+}
 
 export class AttackerProfitReconstructionError extends Error {
   constructor(message: string) {
