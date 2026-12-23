@@ -122,7 +122,7 @@ test("reconstructs victim output against the supplied pre-front-run pool state",
       : 0n,
   );
   assert.equal(result.confidence, "low");
-  assert.ok(result.limitations.some((item) => item.includes("does not retrieve")));
+  assert.ok(result.limitations.some((item) => item.includes("not a cryptographic proof")));
 });
 
 test("rejects a historical state that is not immediately before the front-run", async () => {
