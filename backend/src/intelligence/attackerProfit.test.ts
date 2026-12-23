@@ -152,6 +152,45 @@ test("rejects a balance delta for a different recipient", () => {
   );
 });
 
+test("requires beneficiary flow evidence for both outer transactions", () => {
+  const evidence = makeEvidence();
+  evidence.beneficiaryBalanceDeltas = evidence.beneficiaryBalanceDeltas.filter(
+    (flow) => flow.transactionHash === frontHash,
+  );
+  assert.throws(
+    () => reconstructAttackerNetProfit(candidate, evidence),
+    /Beneficiary balance deltas/,
+  );
+});
+
+test("rounds negative asset cash flows away from zero to avoid overstating profit", () => {
+  const evidence = makeEvidence();
+  evidence.beneficiaryBalanceDeltas = [
+    {
+      transactionHash: frontHash,
+      blockHash,
+      accountAddress: recipient,
+      assetAddress: token,
+      amountDelta: "-1",
+      source: "execution_trace",
+      excludesExecutionCosts: true,
+    },
+    {
+      transactionHash: backHash,
+      blockHash,
+      accountAddress: recipient,
+      assetAddress: token,
+      amountDelta: "0",
+      source: "execution_trace",
+      excludesExecutionCosts: true,
+    },
+  ];
+  assert.throws(
+    () => reconstructAttackerNetProfit(candidate, evidence),
+    /Beneficiary balance deltas/,
+  );
+});
+
 test("requires exactly one mined gas receipt per outer transaction", () => {
   const evidence = makeEvidence();
   evidence.gasCosts.pop();
