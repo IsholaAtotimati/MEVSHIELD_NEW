@@ -30,9 +30,9 @@ All storage reads used to construct a snapshot must be pinned to the same block 
 
 `backend/src/intelligence/historicalReplayAdapter.ts` implements a fail-closed archive trace adapter:
 
-1. Fetch the canonical target block and its parent by hash; verify block number continuity, chain ID, target transaction index, and hash.
+1. Fetch the target block by hash and independently resolve its height to the same canonical hash; fetch its parent by hash and verify block-number continuity and chain ID. Parent storage reads use the EIP-1898 block-hash selector with `requireCanonical: true`.
 2. Request `debug_traceBlockByHash` using Geth's `prestateTracer` with `diffMode: true`.
-3. Require one ordered trace result for every transaction in the block and receipts for every transaction preceding the target. Reverted transactions are retained in the replay record.
+3. Require one ordered trace result for every transaction in the block and receipts for every transaction preceding the target. Each preceding receipt must match the requested block hash and exact transaction index. Reverted transactions are retained in the replay record.
 4. Read PoolManager storage at the parent block, then apply each preceding transaction's PoolManager storage pre/post diffs in order. A diff whose pre-value does not continue from the previous state is rejected.
 5. Decode the pool slot0 and active liquidity from the reconstructed storage. The tick provider lazily reconstructs bitmap and tick storage using the same parent baseline plus ordered diffs.
 6. Return the reconstructed snapshot, tick provider, and replay attestation for the counterfactual engine.
