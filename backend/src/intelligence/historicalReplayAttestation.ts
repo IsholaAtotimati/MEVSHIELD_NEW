@@ -21,6 +21,7 @@ export type HistoricalReplayAttestation = {
   parentBlockHash: string;
   targetTransactionIndex: number;
   targetTransactionHash: string;
+  canonicalTransactionHashes: string[];
   replayedTransactions: ReplayedTransaction[];
   poolStateCapturedBeforeTarget: boolean;
   tickStateCapturedBeforeTarget: boolean;
@@ -59,6 +60,7 @@ export function validateHistoricalReplayAttestation(
     typeof attestation.blockHash !== "string" ||
     typeof attestation.parentBlockHash !== "string" ||
     typeof attestation.targetTransactionHash !== "string" ||
+    !Array.isArray(attestation.canonicalTransactionHashes) ||
     !Array.isArray(attestation.replayedTransactions) ||
     attestation.method !== "archive_block_replay" ||
     attestation.chainId !== expected.chainId ||
@@ -95,6 +97,17 @@ export function validateHistoricalReplayAttestation(
     );
   }
 
+  if (
+    attestation.canonicalTransactionHashes.length <= attestation.targetTransactionIndex ||
+    attestation.canonicalTransactionHashes.some((hash) => !isHash(hash)) ||
+    attestation.canonicalTransactionHashes[attestation.targetTransactionIndex]?.toLowerCase() !==
+      attestation.targetTransactionHash.toLowerCase()
+  ) {
+    throw new InvalidHistoricalReplayAttestationError(
+      "Canonical transaction hashes must identify the target transaction at its declared block index.",
+    );
+  }
+
   if (attestation.replayedTransactions.length !== attestation.targetTransactionIndex) {
     throw new InvalidHistoricalReplayAttestationError(
       "Replay must include every transaction preceding the target transaction.",
@@ -107,6 +120,8 @@ export function validateHistoricalReplayAttestation(
     if (
       transaction.transactionIndex !== index ||
       !isHash(transaction.transactionHash) ||
+      transaction.transactionHash.toLowerCase() !==
+        attestation.canonicalTransactionHashes[index]?.toLowerCase() ||
       seenHashes.has(transaction.transactionHash.toLowerCase()) ||
       (transaction.status !== "success" && transaction.status !== "reverted")
     ) {
