@@ -108,6 +108,15 @@ export function validateHistoricalReplayAttestation(
     );
   }
 
+  const canonicalHashes = attestation.canonicalTransactionHashes.map((hash) =>
+    hash.toLowerCase(),
+  );
+  if (new Set(canonicalHashes).size !== canonicalHashes.length) {
+    throw new InvalidHistoricalReplayAttestationError(
+      "Canonical block transaction hashes must be unique.",
+    );
+  }
+
   if (attestation.replayedTransactions.length !== attestation.targetTransactionIndex) {
     throw new InvalidHistoricalReplayAttestationError(
       "Replay must include every transaction preceding the target transaction.",
