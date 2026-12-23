@@ -21,6 +21,8 @@ export type RiskPreviewResponse = {
   riskLevel: RiskLevel;
   model: typeof RISK_MODEL;
   disclaimer: string;
+  blockNumber?: number;
+  blockHash?: string;
 };
 
 export function previewRisk(
@@ -53,6 +55,8 @@ export function previewRisk(
       riskLevel: result.riskLevel,
       model: RISK_MODEL,
       disclaimer: RISK_PREVIEW_DISCLAIMER,
+      ...(pool.blockNumber !== undefined ? { blockNumber: pool.blockNumber } : {}),
+      ...(pool.blockHash ? { blockHash: pool.blockHash } : {}),
     },
   };
 }
