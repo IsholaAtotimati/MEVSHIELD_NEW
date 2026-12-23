@@ -37,11 +37,13 @@ export type ActivePoolState = {
   sqrtPriceX96: bigint;
   liquidity: bigint;
   feePips: bigint;
+  blockNumber?: number;
+  blockHash?: string;
 };
 
 export type PoolStateReader = () => Promise<ActivePoolState>;
 
-type SlotCaller = (slot: bigint) => Promise<bigint>;
+type SlotCaller = (slot: bigint, blockTag?: number) => Promise<bigint>;
 
 export type ReadPoolStateOptions = {
   rpcUrl: string | undefined;
@@ -51,6 +53,7 @@ export type ReadPoolStateOptions = {
   /** Pool-key fee used only when slot0's lpFee is zero. */
   fallbackFeePips: bigint;
   call?: SlotCaller;
+  readBlock?: () => Promise<{ number: number; hash: string } | null>;
 };
 
 /**
@@ -123,10 +126,24 @@ export async function readProtectedPoolState(
     }
 
     const slots = poolStateSlots(options.poolId);
-    const call = options.call ?? ((slot: bigint) => extsload(options, slot));
-    const slot0Word = await call(slots.slot0);
-    const liquidityWord = await call(slots.liquidity);
-    return decodePoolState(slot0Word, liquidityWord, options.fallbackFeePips);
+    const block = options.readBlock
+      ? await options.readBlock()
+      : options.call
+        ? null
+        : await readLatestPoolStateBlock(options);
+    if (!options.call && !block) {
+      throw new PoolStateUnavailableError(
+        "RPC did not return a block number and hash for a consistent pool-state snapshot.",
+      );
+    }
+    const call = options.call ?? ((slot: bigint, blockTag?: number) =>
+      extsload(options, slot, blockTag));
+    const [slot0Word, liquidityWord] = await Promise.all([
+      call(slots.slot0, block?.number),
+      call(slots.liquidity, block?.number),
+    ]);
+    const state = decodePoolState(slot0Word, liquidityWord, options.fallbackFeePips);
+    return block ? { ...state, blockNumber: block.number, blockHash: block.hash } : state;
   } catch (error) {
     if (error instanceof PoolStateUnavailableError) {
       throw error;
@@ -137,9 +154,27 @@ export async function readProtectedPoolState(
   }
 }
 
+async function readLatestPoolStateBlock(
+  options: ReadPoolStateOptions,
+): Promise<{ number: number; hash: string }> {
+  const request = new FetchRequest(options.rpcUrl as string);
+  request.timeout = 10_000;
+  const provider = new JsonRpcProvider(request, options.chainId, { staticNetwork: true });
+  try {
+    const block = await provider.getBlock("latest");
+    if (!block?.hash) {
+      throw new PoolStateUnavailableError("RPC did not return a canonical block hash for the pool-state snapshot.");
+    }
+    return { number: block.number, hash: block.hash };
+  } finally {
+    provider.destroy();
+  }
+}
+
 async function extsload(
   options: ReadPoolStateOptions,
   slot: bigint,
+  blockTag?: number,
 ): Promise<bigint> {
   const request = new FetchRequest(options.rpcUrl as string);
   request.timeout = 10_000;
@@ -150,7 +185,7 @@ async function extsload(
     const word = await provider.call({
       to: options.poolManager,
       data: POOL_MANAGER_STATE.encodeFunctionData("extsload", [toWord(slot)]),
-    });
+    }, blockTag);
     return BigInt(word);
   } finally {
     provider.destroy();
