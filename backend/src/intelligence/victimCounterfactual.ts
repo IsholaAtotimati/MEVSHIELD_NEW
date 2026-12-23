@@ -28,8 +28,15 @@ export type HistoricalTickDataProvider = {
   ): Promise<[number, boolean]>;
 };
 
+export type VictimExecutionModeEvidence = {
+  mode: "exact_input";
+  source: "decoded_transaction" | "execution_trace";
+  transactionHash: string;
+};
+
 export type PreFrontRunPoolState = {
   snapshot: V4PoolSnapshot;
+  victimExecutionMode: VictimExecutionModeEvidence;
   chainId: number;
   poolId: string;
   blockNumber: number;
@@ -85,6 +92,19 @@ export async function reconstructVictimCounterfactual(
   tickSpacing: number,
 ): Promise<VictimCounterfactualMeasurement> {
   const { frontRun, victim, backRun } = candidate;
+  if (
+    !preFrontRun.victimExecutionMode ||
+    preFrontRun.victimExecutionMode.mode !== "exact_input" ||
+    (preFrontRun.victimExecutionMode.source !== "decoded_transaction" &&
+      preFrontRun.victimExecutionMode.source !== "execution_trace") ||
+    typeof preFrontRun.victimExecutionMode.transactionHash !== "string" ||
+    preFrontRun.victimExecutionMode.transactionHash.toLowerCase() !==
+      victim.transactionHash.toLowerCase()
+  ) {
+    throw new CounterfactualReconstructionError(
+      "Victim exact-input mode must be established by transaction decoding or execution tracing for the same victim transaction.",
+    );
+  }
   if (
     preFrontRun.chainId !== candidate.chainId ||
     preFrontRun.poolId.toLowerCase() !== candidate.poolId.toLowerCase() ||
@@ -202,11 +222,13 @@ export async function reconstructVictimCounterfactual(
     confidence: "low",
     assumptions: [
       "The supplied pool snapshot and initialized-tick data represent the exact state immediately before the suspected front-run.",
-      "The victim swap is treated as exact-input using the positive PoolManager delta as input and the negative delta as actual output.",
+      "Exact-input mode is supplied by transaction decoding or execution tracing for the victim transaction; PoolManager Swap deltas alone do not distinguish exact-input from exact-output execution.",
+
       "The counterfactual removes the suspected front-run while holding the victim input, pool fee, and pre-front-run liquidity configuration constant.",
     ],
     limitations: [
       "The replay attestation is caller-produced structured evidence, not a cryptographic proof; the replay adapter must be trusted and independently audited.",
+      "The execution-mode evidence is caller-supplied structured metadata and must be produced by a trusted decoder or trace adapter.",
       "Liquidity modifications, dynamic-fee changes, hooks, or other state changes before the victim can invalidate the supplied counterfactual state unless they are replayed.",
       "This is a victim-output counterfactual, not proof that the candidate was malicious or that an attacker captured the difference.",
       "Attacker proceeds, gas, builder payments, financing costs, and other transaction effects are excluded.",
