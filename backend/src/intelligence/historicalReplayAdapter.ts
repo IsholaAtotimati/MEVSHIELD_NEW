@@ -81,7 +81,11 @@ export async function reconstructPreFrontRunPoolState(
   }
 
   const manager = getAddress(request.poolManager);
-  const actualChainId = BigInt(await rpc.send("eth_chainId", []));
+  const chainIdResult = await rpc.send("eth_chainId", []);
+  if (typeof chainIdResult !== "string" || !/^0x[0-9a-fA-F]+$/.test(chainIdResult)) {
+    throw new HistoricalReplayUnavailableError("Archive RPC returned an invalid chain ID.");
+  }
+  const actualChainId = BigInt(chainIdResult);
   if (actualChainId !== BigInt(request.chainId)) {
     throw new HistoricalReplayUnavailableError("Archive RPC is connected to a different chain.");
   }
