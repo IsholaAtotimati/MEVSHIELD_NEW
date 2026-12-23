@@ -5,7 +5,9 @@ import type { SandwichCandidate } from "./sandwichCandidate.js";
 import {
   AttackerProfitReconstructionError,
   reconstructAttackerNetProfit,
+  reconstructAttackerNetProfitFromRpc,
   type AttackerProfitEvidence,
+  type AttackerProfitRpc,
 } from "./attackerProfit.js";
 
 const blockHash = `0x${"a".repeat(64)}`;
@@ -54,6 +56,7 @@ const candidate: SandwichCandidate = {
 function makeEvidence(): AttackerProfitEvidence {
   return {
     profitRecipientAddress: recipient,
+    nativeAssetAddress: native,
     attribution: {
       source: "execution_trace",
       transactionHashes: [frontHash, backHash],
@@ -113,6 +116,71 @@ function makeEvidence(): AttackerProfitEvidence {
     ],
   };
 }
+
+
+function profitRpc(overrides: {
+  canonicalHash?: string;
+  receiptIndex?: string;
+  omitEffectiveGasPrice?: boolean;
+} = {}): AttackerProfitRpc {
+  return {
+    async send(method, params) {
+      if (method === "eth_chainId") return "0xaa36a7";
+      if (method === "eth_getBlockByHash") {
+        return {
+          hash: blockHash,
+          number: "0x64",
+          transactions: [frontHash, victimHash, backHash],
+        };
+      }
+      if (method === "eth_getBlockByNumber") {
+        return { hash: overrides.canonicalHash ?? blockHash, number: "0x64" };
+      }
+      if (method === "eth_getTransactionReceipt") {
+        const isFront = params[0] === frontHash;
+        return {
+          blockHash,
+          transactionIndex: overrides.receiptIndex ?? (isFront ? "0x1" : "0x3"),
+          gasUsed: "0x5208",
+          ...(overrides.omitEffectiveGasPrice ? {} : { effectiveGasPrice: "0x3b9aca00" }),
+          status: "0x1",
+        };
+      }
+      throw new Error(`Unexpected RPC method: ${method}`);
+    },
+  };
+}
+
+test("RPC-backed reconstruction fetches canonical transaction receipts and computes gas itself", async () => {
+  const { gasCosts: _ignored, ...evidence } = makeEvidence();
+  const result = await reconstructAttackerNetProfitFromRpc(candidate, profitRpc(), evidence);
+  assert.equal(result.netProfit, "188");
+  assert.equal(result.gasCost, "10");
+});
+
+test("RPC-backed reconstruction rejects a non-canonical block", async () => {
+  const { gasCosts: _ignored, ...evidence } = makeEvidence();
+  await assert.rejects(
+    reconstructAttackerNetProfitFromRpc(candidate, profitRpc({ canonicalHash: `0x${"9".repeat(64)}` }), evidence),
+    /not canonical/,
+  );
+});
+
+test("RPC-backed reconstruction rejects a receipt at the wrong transaction index", async () => {
+  const { gasCosts: _ignored, ...evidence } = makeEvidence();
+  await assert.rejects(
+    reconstructAttackerNetProfitFromRpc(candidate, profitRpc({ receiptIndex: "0x2" }), evidence),
+    /receipt is missing or has invalid block, index, gas, or status/,
+  );
+});
+
+test("RPC-backed reconstruction rejects receipts without effective gas price", async () => {
+  const { gasCosts: _ignored, ...evidence } = makeEvidence();
+  await assert.rejects(
+    reconstructAttackerNetProfitFromRpc(candidate, profitRpc({ omitEffectiveGasPrice: true }), evidence),
+    /receipt is missing or has invalid block, index, gas, or status/,
+  );
+});
 
 test("reconstructs net profit from traced recipient flows, receipt gas, and builder payments", () => {
   const result = reconstructAttackerNetProfit(candidate, makeEvidence());
