@@ -131,6 +131,8 @@ function profitRpc(overrides: {
   canonicalHash?: string;
   receiptIndex?: string;
   omitEffectiveGasPrice?: boolean;
+  receiptTransactionHash?: string;
+  canonicalHashAfterReceipt?: string;
 } = {}): AttackerProfitRpc {
   return {
     async send(method, params) {
@@ -143,11 +145,15 @@ function profitRpc(overrides: {
         };
       }
       if (method === "eth_getBlockByNumber") {
-        return { hash: overrides.canonicalHash ?? blockHash, number: "0x64" };
+        return {
+          hash: overrides.canonicalHashAfterReceipt ?? overrides.canonicalHash ?? blockHash,
+          number: "0x64",
+        };
       }
       if (method === "eth_getTransactionReceipt") {
         const isFront = params[0] === frontHash;
         return {
+          transactionHash: overrides.receiptTransactionHash ?? String(params[0]),
           blockHash,
           transactionIndex: overrides.receiptIndex ?? (isFront ? "0x0" : "0x2"),
           gasUsed: "0x5208",
@@ -165,6 +171,22 @@ test("RPC-backed reconstruction fetches canonical transaction receipts and compu
   const result = await reconstructAttackerNetProfitFromRpc(candidate, profitRpc(), evidence);
   assert.equal(result.netProfit, "188");
   assert.equal(result.gasCost, "10");
+});
+
+test("RPC-backed reconstruction rejects a receipt for a different transaction hash", async () => {
+  const { gasCosts: _ignored, ...evidence } = makeEvidence();
+  await assert.rejects(
+    reconstructAttackerNetProfitFromRpc(candidate, profitRpc({ receiptTransactionHash: victimHash }), evidence),
+    /receipt is missing or has invalid block, index, gas, or status/,
+  );
+});
+
+test("RPC-backed reconstruction rejects a block reorganization during receipt reads", async () => {
+  const { gasCosts: _ignored, ...evidence } = makeEvidence();
+  await assert.rejects(
+    reconstructAttackerNetProfitFromRpc(candidate, profitRpc({ canonicalHashAfterReceipt: `0x${"9".repeat(64)}` }), evidence),
+    /changed canonical status during receipt reconstruction/,
+  );
 });
 
 test("RPC-backed reconstruction rejects a non-canonical block", async () => {
