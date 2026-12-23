@@ -63,6 +63,13 @@ function replayAttestation(overrides: Partial<HistoricalReplayAttestation> = {})
     parentBlockHash: `0x${"c".repeat(64)}`,
     targetTransactionIndex: 2,
     targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,
+    canonicalTransactionHashes: [
+      `0x${"1".repeat(64)}`,
+      `0x${"2".repeat(64)}`,
+      swap(2, attacker, "1000", "-900").transactionHash,
+      swap(3, victimSender, "-400", "450").transactionHash,
+      swap(4, attacker, "-950", "850").transactionHash,
+    ],
     replayedTransactions: [
       { transactionIndex: 0, transactionHash: `0x${"1".repeat(64)}`, status: "success" },
       { transactionIndex: 1, transactionHash: `0x${"2".repeat(64)}`, status: "reverted" },
@@ -203,5 +210,26 @@ test("rejects replay metadata that does not identify the front-run transaction",
       },
     ),
     InvalidHistoricalReplayAttestationError,
+  );
+});
+
+test("rejects replayed transaction hashes that differ from the canonical block", () => {
+  assert.throws(
+    () => validateHistoricalReplayAttestation(
+      replayAttestation({
+        replayedTransactions: [
+          { transactionIndex: 0, transactionHash: `0x${"9".repeat(64)}`, status: "success" },
+          { transactionIndex: 1, transactionHash: `0x${"2".repeat(64)}`, status: "reverted" },
+        ],
+      }),
+      {
+        chainId: 11155111,
+        blockNumber: 100,
+        blockHash,
+        targetTransactionIndex: 2,
+        targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,
+      },
+    ),
+    /contiguous from transaction index zero/,
   );
 });
