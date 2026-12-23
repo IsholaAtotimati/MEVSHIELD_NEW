@@ -116,6 +116,18 @@ export async function reconstructAttackerNetProfitFromRpc(
   rpc: AttackerProfitRpc,
   evidence: Omit<AttackerProfitEvidence, "gasCosts">,
 ): Promise<AttackerNetProfitMeasurement> {
+  if (
+    !validHash(candidate.blockHash) ||
+    !validHash(frontRun.transactionHash) ||
+    !validHash(backRun.transactionHash) ||
+    !Number.isSafeInteger(frontRun.transactionIndex) ||
+    !Number.isSafeInteger(backRun.transactionIndex) ||
+    frontRun.transactionIndex < 0 ||
+    backRun.transactionIndex <= frontRun.transactionIndex ||
+    !validAddress(evidence.nativeAssetAddress)
+  ) {
+    throw new AttackerProfitReconstructionError("Candidate provenance or native gas asset is invalid.");
+  }
   const chainId = await rpc.send("eth_chainId", []);
   if (typeof chainId !== "string" || !/^0x[0-9a-fA-F]+$/.test(chainId) || BigInt(chainId) !== BigInt(candidate.chainId)) {
     throw new AttackerProfitReconstructionError("Profit RPC is connected to a different or invalid chain.");
@@ -144,8 +156,11 @@ export async function reconstructAttackerNetProfitFromRpc(
   const hashes = block.transactions.map((transaction) =>
     typeof transaction === "string" ? transaction : transaction.hash,
   );
-  if (hashes.some((hash) => typeof hash !== "string" || !validHash(hash))) {
-    throw new AttackerProfitReconstructionError("Canonical block contains an invalid transaction hash.");
+  if (
+    hashes.some((hash) => typeof hash !== "string" || !validHash(hash)) ||
+    new Set((hashes as string[]).map((hash) => hash.toLowerCase())).size !== hashes.length
+  ) {
+    throw new AttackerProfitReconstructionError("Canonical block contains invalid or duplicate transaction hashes.");
   }
   const transactionPairs = [
     { hash: frontRun.transactionHash, index: frontRun.transactionIndex },
@@ -282,10 +297,10 @@ export function reconstructAttackerNetProfit(
   const expectedHashSet = new Set(requiredHashes);
   const flows = evidence.beneficiaryBalanceDeltas;
   if (flows.length === 0 || requiredHashes.some((hash) => !flows.some((flow) => flow.transactionHash.toLowerCase() === hash)) || flows.some((flow) =>
-    !expectedHashSet.has(flow.transactionHash.toLowerCase()) ||
-    flow.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
     !validHash(flow.transactionHash) ||
     !validHash(flow.blockHash) ||
+    !expectedHashSet.has(flow.transactionHash.toLowerCase()) ||
+    flow.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
     !validAddress(flow.accountAddress) ||
     flow.accountAddress.toLowerCase() !== recipient.toLowerCase() ||
     !validAddress(flow.assetAddress) ||
@@ -302,10 +317,10 @@ export function reconstructAttackerNetProfit(
     gas.length !== 2 ||
     requiredHashes.some((hash) => gas.filter((item) => item.transactionHash.toLowerCase() === hash).length !== 1) ||
     gas.some((item) =>
-      !expectedHashSet.has(item.transactionHash.toLowerCase()) ||
-      item.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       !validHash(item.transactionHash) ||
       !validHash(item.blockHash) ||
+      !expectedHashSet.has(item.transactionHash.toLowerCase()) ||
+      item.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       item.transactionIndex !== (item.transactionHash.toLowerCase() === requiredHashes[0] ? frontRun.transactionIndex : backRun.transactionIndex) ||
       !validAddress(item.nativeAssetAddress) ||
       !UINT.test(item.gasUsed) ||
@@ -318,10 +333,10 @@ export function reconstructAttackerNetProfit(
   }
 
   if (evidence.builderPayments.some((payment) =>
-    !expectedHashSet.has(payment.transactionHash.toLowerCase()) ||
-    payment.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
     !validHash(payment.transactionHash) ||
     !validHash(payment.blockHash) ||
+    !expectedHashSet.has(payment.transactionHash.toLowerCase()) ||
+    payment.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
     !validAddress(payment.payerAddress) ||
     payment.payerAddress.toLowerCase() !== recipient.toLowerCase() ||
     !validAddress(payment.recipientAddress) ||
@@ -335,9 +350,11 @@ export function reconstructAttackerNetProfit(
 
   const valuationMap = new Map<string, ProfitAssetValuation>();
   for (const valuation of evidence.valuations) {
+    if (!validAddress(valuation.assetAddress)) {
+      throw new AttackerProfitReconstructionError("Asset valuation address is invalid.");
+    }
     const key = valuation.assetAddress.toLowerCase();
     if (
-      !validAddress(valuation.assetAddress) ||
       valuation.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
       !validHash(valuation.blockHash) ||
       !UINT.test(valuation.priceNumerator) ||
@@ -423,7 +440,7 @@ export function reconstructAttackerNetProfit(
       netAmountDelta: amount.toString(),
     })),
     evidence: [
-      "Recipient balance deltas are supplied by transaction-level execution traces for the outer candidate transactions; their signed value is net swap cash flow, not gross proceeds.",
+      "Recipient balance deltas are supplied by transaction-level execution traces for the outer candidate transactions; their signed value is the recipient's net asset change, not gross swap proceeds.",
       "Gas costs are calculated from each mined receipt's gasUsed multiplied by effectiveGasPrice.",
       "Builder payments are included only when explicitly identified in complete execution traces.",
       "Every asset is valued using a block-matched rational price observation in one quote currency.",
