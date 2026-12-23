@@ -9,6 +9,11 @@ import {
 } from "./victimCounterfactual.js";
 import type { NormalizedPoolManagerSwap } from "./swapEvent.js";
 import { sqrtRatioAtTick } from "../risk/tickMath.js";
+import {
+  validateHistoricalReplayAttestation,
+  InvalidHistoricalReplayAttestationError,
+  type HistoricalReplayAttestation,
+} from "./historicalReplayAttestation.js";
 
 const poolManager = "0x1111111111111111111111111111111111111111";
 const attacker = "0x2222222222222222222222222222222222222222";
@@ -49,7 +54,7 @@ const swaps = [
 ];
 const candidate = detectSandwichCandidates(swaps)[0]!;
 
-function preFrontRun(overrides: Partial<PreFrontRunPoolState> = {}): PreFrontRunPoolState {
+function replayAttestation(overrides: Partial<HistoricalReplayAttestation> = {}): HistoricalReplayAttestation {\n  return {\n    method: "archive_block_replay",\n    chainId: 11155111,\n    blockNumber: 100,\n    blockHash,\n    parentBlockHash: `0x${"c".repeat(64)}`,\n    targetTransactionIndex: 2,\n    targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,\n    replayedTransactions: [\n      { transactionIndex: 0, transactionHash: `0x${"1".repeat(64)}`, status: "success" },\n      { transactionIndex: 1, transactionHash: `0x${"2".repeat(64)}`, status: "reverted" },\n    ],\n    poolStateCapturedBeforeTarget: true,\n    tickStateCapturedBeforeTarget: true,\n    replayComplete: true,\n    ...overrides,\n  };\n}\n\nfunction preFrontRun(overrides: Partial<PreFrontRunPoolState> = {}): PreFrontRunPoolState {
   return {
     snapshot: {
       sqrtPriceX96: 1n << 96n,
@@ -135,4 +140,47 @@ test("rejects invalid victim deltas rather than guessing exact-input direction",
 test("uses a directionally valid full-range price limit", () => {
   assert.ok(sqrtRatioAtTick(-887271) > 0n);
   assert.ok(sqrtRatioAtTick(887271) > sqrtRatioAtTick(-887271));
+});
+
+test("rejects incomplete historical replay rather than trusting position labels", async () => {
+  await assert.rejects(
+    reconstructVictimCounterfactual(
+      candidate,
+      preFrontRun({
+        replayAttestation: replayAttestation({
+          replayedTransactions: [
+            { transactionIndex: 1, transactionHash: `0x${"2".repeat(64)}`, status: "success" },
+          ],
+        }),
+      }),
+      60,
+    ),
+    /every transaction preceding/,
+  );
+});
+
+test("validates every preceding transaction and permits reverted transactions", () => {
+  assert.doesNotThrow(() => validateHistoricalReplayAttestation(replayAttestation(), {
+    chainId: 11155111,
+    blockNumber: 100,
+    blockHash,
+    targetTransactionIndex: 2,
+    targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,
+  }));
+});
+
+test("rejects replay metadata that does not identify the front-run transaction", () => {
+  assert.throws(
+    () => validateHistoricalReplayAttestation(
+      replayAttestation({ targetTransactionIndex: 3 }),
+      {
+        chainId: 11155111,
+        blockNumber: 100,
+        blockHash,
+        targetTransactionIndex: 2,
+        targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,
+      },
+    ),
+    InvalidHistoricalReplayAttestationError,
+  );
 });
