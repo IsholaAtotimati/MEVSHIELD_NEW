@@ -101,6 +101,15 @@ export async function reconstructPreFrontRunPoolState(
     throw new HistoricalReplayUnavailableError("Archive RPC did not return the requested canonical block with parent and transactions.");
   }
 
+  const canonicalBlock = await rpc.send("eth_getBlockByNumber", [block.number, false]) as RpcBlock | null;
+  if (
+    !canonicalBlock ||
+    canonicalBlock.hash?.toLowerCase() !== request.blockHash.toLowerCase() ||
+    canonicalBlock.number?.toLowerCase() !== block.number.toLowerCase()
+  ) {
+    throw new HistoricalReplayUnavailableError("Requested block hash is not the canonical block at its declared height.");
+  }
+
   const canonicalHashes = block.transactions.map((transaction) =>
     typeof transaction === "string" ? transaction : transaction.hash,
   );
@@ -135,11 +144,21 @@ export async function reconstructPreFrontRunPoolState(
       throw new HistoricalReplayUnavailableError("Trace results must be complete and ordered by canonical transaction index.");
     }
     if (index < request.targetTransactionIndex) {
-      const receipt = await rpc.send("eth_getTransactionReceipt", [canonicalHashes[index]]) as { status?: string } | null;
-      if (!receipt || (receipt.status !== "0x0" && receipt.status !== "0x1")) {
-        throw new HistoricalReplayUnavailableError("A preceding transaction receipt is missing or has an unsupported status.");
+      const receipt = await rpc.send("eth_getTransactionReceipt", [canonicalHashes[index]]) as {
+        status?: string;
+        blockHash?: string;
+        transactionIndex?: string;
+      } | null;
+      if (
+        !receipt ||
+        (receipt.status !== "0x0" && receipt.status !== "0x1") ||
+        receipt.blockHash?.toLowerCase() !== request.blockHash.toLowerCase() ||
+        typeof receipt.transactionIndex !== "string" ||
+        BigInt(receipt.transactionIndex) !== BigInt(index)
+      ) {
+        throw new HistoricalReplayUnavailableError("A preceding transaction receipt is missing or does not match the canonical block and transaction index.");
       }
-      replayedTransactions.push({
+      replayedTransactions.push      replayedTransactions.push({
         transactionIndex: index,
         transactionHash: canonicalHashes[index]!,
         status: receipt.status === "0x1" ? "success" : "reverted",
@@ -170,7 +189,7 @@ export async function reconstructPreFrontRunPoolState(
     const baseline = await rpc.send("eth_getStorageAt", [
       manager,
       slotHex,
-      `0x${parentBlockNumber.toString(16)}`,
+      { blockHash: block.parentHash, requireCanonical: true },
     ]);
     if (typeof baseline !== "string" || !isHexString(baseline, 32)) {
       throw new HistoricalReplayUnavailableError("Archive RPC returned malformed parent-block storage.");
