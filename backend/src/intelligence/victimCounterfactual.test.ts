@@ -54,7 +54,27 @@ const swaps = [
 ];
 const candidate = detectSandwichCandidates(swaps)[0]!;
 
-function replayAttestation(overrides: Partial<HistoricalReplayAttestation> = {}): HistoricalReplayAttestation {\n  return {\n    method: "archive_block_replay",\n    chainId: 11155111,\n    blockNumber: 100,\n    blockHash,\n    parentBlockHash: `0x${"c".repeat(64)}`,\n    targetTransactionIndex: 2,\n    targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,\n    replayedTransactions: [\n      { transactionIndex: 0, transactionHash: `0x${"1".repeat(64)}`, status: "success" },\n      { transactionIndex: 1, transactionHash: `0x${"2".repeat(64)}`, status: "reverted" },\n    ],\n    poolStateCapturedBeforeTarget: true,\n    tickStateCapturedBeforeTarget: true,\n    replayComplete: true,\n    ...overrides,\n  };\n}\n\nfunction preFrontRun(overrides: Partial<PreFrontRunPoolState> = {}): PreFrontRunPoolState {
+function replayAttestation(overrides: Partial<HistoricalReplayAttestation> = {}): HistoricalReplayAttestation {
+  return {
+    method: "archive_block_replay",
+    chainId: 11155111,
+    blockNumber: 100,
+    blockHash,
+    parentBlockHash: `0x${"c".repeat(64)}`,
+    targetTransactionIndex: 2,
+    targetTransactionHash: swap(2, attacker, "1000", "-900").transactionHash,
+    replayedTransactions: [
+      { transactionIndex: 0, transactionHash: `0x${"1".repeat(64)}`, status: "success" },
+      { transactionIndex: 1, transactionHash: `0x${"2".repeat(64)}`, status: "reverted" },
+    ],
+    poolStateCapturedBeforeTarget: true,
+    tickStateCapturedBeforeTarget: true,
+    replayComplete: true,
+    ...overrides,
+  };
+}
+
+function preFrontRun(overrides: Partial<PreFrontRunPoolState> = {}): PreFrontRunPoolState {
   return {
     snapshot: {
       sqrtPriceX96: 1n << 96n,
@@ -70,6 +90,7 @@ function replayAttestation(overrides: Partial<HistoricalReplayAttestation> = {})
     beforeTransactionIndex: 2,
     statePosition: "immediately_before_front_run",
     tickStatePosition: "immediately_before_front_run",
+    replayAttestation: replayAttestation(),
     tickDataProvider: {
       async getTick() {
         throw new Error("No initialized ticks expected in this fixture.");
