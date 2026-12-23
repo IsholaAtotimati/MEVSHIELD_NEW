@@ -62,6 +62,7 @@ export type ProtectedQuote =
       sqrtPriceLimitX96: string;
       quoteId: Hex;
       blockNumber: number;
+      blockHash: Hex;
       blockTimestamp: number;
       expiresAtMs: number;
       quotedAtMs: number;
@@ -308,6 +309,7 @@ export function isFreshQuote(
     Number.isFinite(quote.priceImpactBps) &&
     quote.priceImpactBps >= 0 &&
     Number.isSafeInteger(quote.blockNumber) &&
+    /^0x[0-9a-fA-F]{64}$/.test(quote.blockHash) &&
     /^0x[0-9a-fA-F]{64}$/.test(quote.poolId) &&
     /^0x[0-9a-fA-F]{64}$/.test(quote.quoteId) &&
     (amountInBaseUnits === undefined || quote.amountInBaseUnits === amountInBaseUnits) &&
