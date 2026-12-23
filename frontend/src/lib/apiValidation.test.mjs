@@ -68,6 +68,7 @@ test("validates live quote amounts, direction, block metadata, and expiry", () =
     sqrtPriceLimitX96: "79228162514264337593543950336",
     feePips: 3000,
     blockNumber: 12_000_000,
+    blockHash: "0x" + "aa".repeat(32),
     blockTimestamp: 1_700_000_000,
     quotedAt: "2023-11-14T22:13:20.000Z",
     expiresAt: "2023-11-14T22:13:35.000Z",
