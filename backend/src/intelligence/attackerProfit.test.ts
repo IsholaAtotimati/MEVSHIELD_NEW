@@ -308,6 +308,24 @@ test("requires exactly one mined gas receipt per outer transaction", () => {
   );
 });
 
+test("requires gas costs to use the declared chain-native asset", () => {
+  const evidence = makeEvidence();
+  evidence.gasCosts[0]!.nativeAssetAddress = token;
+  assert.throws(
+    () => reconstructAttackerNetProfit(candidate, evidence),
+    /one valid receipt for each outer transaction/,
+  );
+});
+
+test("rejects a gas valuation asset that differs from the declared native asset", async () => {
+  const { gasCosts: _ignored, ...evidence } = makeEvidence();
+  evidence.nativeAssetAddress = token;
+  await assert.rejects(
+    reconstructAttackerNetProfitFromRpc(candidate, profitRpc(), evidence),
+    /one valid receipt for each outer transaction/,
+  );
+});
+
 test("requires complete builder-payment trace evidence", () => {
   const evidence = makeEvidence();
   evidence.builderPaymentTraceComplete = false as true;
