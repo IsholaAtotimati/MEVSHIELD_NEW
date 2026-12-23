@@ -130,9 +130,9 @@ function valuationValue(
   }
   const scaledNumerator = amount * numerator * pow10(quoteDecimals);
   const scaledDenominator = pow10(valuation.assetDecimals) * denominator;
-  return roundCostUp
-    ? ceilDiv(scaledNumerator, scaledDenominator)
-    : scaledNumerator / scaledDenominator;
+  if (roundCostUp) return ceilDiv(scaledNumerator, scaledDenominator);
+  if (scaledNumerator < 0n) return -ceilDiv(-scaledNumerator, scaledDenominator);
+  return scaledNumerator / scaledDenominator;
 }
 
 /**
@@ -178,7 +178,7 @@ export function reconstructAttackerNetProfit(
 
   const expectedHashSet = new Set(requiredHashes);
   const flows = evidence.beneficiaryBalanceDeltas;
-  if (flows.length === 0 || flows.some((flow) =>
+  if (flows.length === 0 || requiredHashes.some((hash) => !flows.some((flow) => flow.transactionHash.toLowerCase() === hash)) || flows.some((flow) =>
     !expectedHashSet.has(flow.transactionHash.toLowerCase()) ||
     flow.blockHash.toLowerCase() !== candidate.blockHash.toLowerCase() ||
     !validHash(flow.transactionHash) ||
@@ -206,6 +206,7 @@ export function reconstructAttackerNetProfit(
       item.transactionIndex !== (item.transactionHash.toLowerCase() === requiredHashes[0] ? frontRun.transactionIndex : backRun.transactionIndex) ||
       !validAddress(item.nativeAssetAddress) ||
       !UINT.test(item.gasUsed) ||
+      BigInt(item.gasUsed) === 0n ||
       !UINT.test(item.effectiveGasPrice) ||
       item.receiptStatus !== "success" && item.receiptStatus !== "reverted"
     )
@@ -272,12 +273,14 @@ export function reconstructAttackerNetProfit(
   const quoteDecimals = [...quoteDecimalsSet][0]!;
 
   const assetTotals = new Map<string, bigint>();
-  let netSwapCashflowValue = 0n;
   for (const flow of flows) {
     const key = flow.assetAddress.toLowerCase();
     const amount = BigInt(flow.amountDelta);
     assetTotals.set(key, (assetTotals.get(key) ?? 0n) + amount);
-    netSwapCashflowValue += valuationValue(amount, valuationMap.get(key)!, quoteDecimals, false);
+  }
+  let netSwapCashflowValue = 0n;
+  for (const [asset, amount] of assetTotals) {
+    netSwapCashflowValue += valuationValue(amount, valuationMap.get(asset)!, quoteDecimals, false);
   }
 
   let gasCost = 0n;
