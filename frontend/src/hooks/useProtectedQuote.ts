@@ -216,6 +216,7 @@ export function useProtectedQuote() {
           sqrtPriceLimitX96: result.sqrtPriceLimitX96,
           quoteId: result.quoteId as `0x${string}`,
           blockNumber: result.blockNumber,
+          blockHash: result.blockHash as `0x${string}`,
           blockTimestamp: result.blockTimestamp,
           expiresAtMs,
           quotedAtMs: receivedAtMs,
