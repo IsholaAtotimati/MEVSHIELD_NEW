@@ -40,6 +40,7 @@ function mockRpc(overrides: {
   chainId?: string;
   traces?: unknown;
   parentLiquidity?: bigint;
+  canonicalBlockHash?: string;
 } = {}): HistoricalReplayRpc {
   const traces = overrides.traces ?? [
     {
@@ -62,6 +63,13 @@ function mockRpc(overrides: {
   return {
     async send(method: string, params: unknown[]) {
       if (method === "eth_chainId") return overrides.chainId ?? "0xaa36a7";
+      if (method === "eth_getBlockByNumber") {
+        return {
+          hash: overrides.canonicalBlockHash ?? blockHash,
+          number: "0x64",
+          transactions: [],
+        };
+      }
       if (method === "eth_getBlockByHash") {
         const hash = params[0];
         if (hash === blockHash) {
@@ -78,7 +86,11 @@ function mockRpc(overrides: {
       }
       if (method === "debug_traceBlockByHash") return traces;
       if (method === "eth_getTransactionReceipt") {
-        return { status: params[0] === txHashes[1] ? "0x0" : "0x1" };
+        return {
+          status: params[0] === txHashes[1] ? "0x0" : "0x1",
+          blockHash,
+          transactionIndex: params[0] === txHashes[0] ? "0x0" : "0x1",
+        };
       }
       if (method === "eth_getStorageAt") {
         const slot = String(params[1]).toLowerCase();
@@ -131,6 +143,16 @@ test("tick provider reads bitmap and tick storage at the same replayed position"
     [0, false],
   );
   assert.equal((await result.tickDataProvider.getTick(0)).liquidityNet, "0");
+});
+
+test("rejects a block hash that is no longer canonical at its height", async () => {
+  await assert.rejects(
+    reconstructPreFrontRunPoolState(
+      mockRpc({ canonicalBlockHash: `0x${"9".repeat(64)}` }),
+      request,
+    ),
+    /not the canonical block at its declared height/,
+  );
 });
 
 test("rejects an RPC connected to a different chain", async () => {
