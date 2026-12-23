@@ -182,10 +182,16 @@ async function extsload(
     staticNetwork: true,
   });
   try {
-    const word = await provider.call({
+    const transaction = {
       to: options.poolManager,
       data: POOL_MANAGER_STATE.encodeFunctionData("extsload", [toWord(slot)]),
-    }, blockTag);
+    };
+    const word = blockTag === undefined
+      ? await provider.call(transaction)
+      : await provider.send("eth_call", [
+          transaction,
+          `0x${blockTag.toString(16)}`,
+        ]);
     return BigInt(word);
   } finally {
     provider.destroy();
