@@ -44,9 +44,9 @@ const candidate: SandwichCandidate = {
   poolId: `0x${"b".repeat(64)}`,
   blockNumber: 100,
   blockHash,
-  frontRun: swap(frontHash, 1, recipient),
-  victim: swap(victimHash, 2, "0x5555555555555555555555555555555555555555"),
-  backRun: swap(backHash, 3, recipient),
+  frontRun: swap(frontHash, 0, recipient),
+  victim: swap(victimHash, 1, "0x5555555555555555555555555555555555555555"),
+  backRun: swap(backHash, 2, recipient),
   confidence: "low",
   attributionStatus: "candidate",
   evidence: [],
@@ -84,7 +84,7 @@ function makeEvidence(): AttackerProfitEvidence {
     ],
     gasCosts: [frontHash, backHash].map((transactionHash) => ({
       transactionHash,
-      transactionIndex: transactionHash === frontHash ? 1 : 3,
+      transactionIndex: transactionHash === frontHash ? 0 : 2,
       blockHash,
       gasUsed: "21000",
       effectiveGasPrice: "1000000000",
@@ -149,7 +149,7 @@ function profitRpc(overrides: {
         const isFront = params[0] === frontHash;
         return {
           blockHash,
-          transactionIndex: overrides.receiptIndex ?? (isFront ? "0x1" : "0x3"),
+          transactionIndex: overrides.receiptIndex ?? (isFront ? "0x0" : "0x2"),
           gasUsed: "0x5208",
           ...(overrides.omitEffectiveGasPrice ? {} : { effectiveGasPrice: "0x3b9aca00" }),
           status: "0x1",
