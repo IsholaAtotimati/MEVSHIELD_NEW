@@ -5,6 +5,10 @@ import {
   type V4PoolSnapshot,
 } from "../risk/v4Quote.js";
 import { sqrtRatioAtTick } from "../risk/tickMath.js";
+import {
+  validateHistoricalReplayAttestation,
+  type HistoricalReplayAttestation,
+} from "./historicalReplayAttestation.js";
 
 const MIN_SIMULATION_TICK = -887_271;
 const MAX_SIMULATION_TICK = 887_271;
@@ -33,6 +37,7 @@ export type PreFrontRunPoolState = {
   beforeTransactionIndex: number;
   statePosition: "immediately_before_front_run";
   tickStatePosition: "immediately_before_front_run";
+  replayAttestation: HistoricalReplayAttestation;
   tickDataProvider: HistoricalTickDataProvider;
 };
 
@@ -91,6 +96,19 @@ export async function reconstructVictimCounterfactual(
   ) {
     throw new CounterfactualReconstructionError(
       "Historical pool and tick state must be proven immediately before the candidate front-run in the same canonical block.",
+    );
+  }
+  try {
+    validateHistoricalReplayAttestation(preFrontRun.replayAttestation, {
+      chainId: candidate.chainId,
+      blockNumber: candidate.blockNumber,
+      blockHash: candidate.blockHash,
+      targetTransactionIndex: frontRun.transactionIndex,
+      targetTransactionHash: frontRun.transactionHash,
+    });
+  } catch (error) {
+    throw new CounterfactualReconstructionError(
+      error instanceof Error ? error.message : "Historical replay attestation is invalid.",
     );
   }
   if (
@@ -188,7 +206,7 @@ export async function reconstructVictimCounterfactual(
       "The counterfactual removes the suspected front-run while holding the victim input, pool fee, and pre-front-run liquidity configuration constant.",
     ],
     limitations: [
-      "This function does not retrieve or independently verify historical pool or tick state; the caller must establish its transaction-level provenance.",
+      "The replay attestation is caller-produced structured evidence, not a cryptographic proof; the replay adapter must be trusted and independently audited.",
       "Liquidity modifications, dynamic-fee changes, hooks, or other state changes before the victim can invalidate the supplied counterfactual state unless they are replayed.",
       "This is a victim-output counterfactual, not proof that the candidate was malicious or that an attacker captured the difference.",
       "Attacker proceeds, gas, builder payments, financing costs, and other transaction effects are excluded.",
