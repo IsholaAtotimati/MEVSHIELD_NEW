@@ -74,7 +74,7 @@ export type AttackerNetProfitMeasurement = {
   profitRecipientAddress: string;
   quoteCurrency: string;
   quoteDecimals: number;
-  netSwapCashflowValue: string;
+  netRecipientAssetDeltaValue: string;
   gasCost: string;
   builderPayments: string;
   netProfit: string;
@@ -187,7 +187,7 @@ export function reconstructAttackerNetProfit(
     flow.accountAddress.toLowerCase() !== recipient.toLowerCase() ||
     !validAddress(flow.assetAddress) ||
     !INT.test(flow.amountDelta) ||
-    flow.amountDelta === "0" ||
+    BigInt(flow.amountDelta) === 0n ||
     (flow.source !== "execution_trace" && flow.source !== "trace_balance_diff") ||
     flow.excludesExecutionCosts !== true
   )) {
@@ -278,9 +278,9 @@ export function reconstructAttackerNetProfit(
     const amount = BigInt(flow.amountDelta);
     assetTotals.set(key, (assetTotals.get(key) ?? 0n) + amount);
   }
-  let netSwapCashflowValue = 0n;
+  let netRecipientAssetDeltaValue = 0n;
   for (const [asset, amount] of assetTotals) {
-    netSwapCashflowValue += valuationValue(amount, valuationMap.get(asset)!, quoteDecimals, false);
+    netRecipientAssetDeltaValue += valuationValue(amount, valuationMap.get(asset)!, quoteDecimals, false);
   }
 
   let gasCost = 0n;
@@ -299,7 +299,7 @@ export function reconstructAttackerNetProfit(
     );
   }
 
-  const netProfit = netSwapCashflowValue - gasCost - builderPayments;
+  const netProfit = netRecipientAssetDeltaValue - gasCost - builderPayments;
   return {
     kind: "attacker_net_profit_reconstruction",
     chainId: candidate.chainId,
@@ -311,7 +311,7 @@ export function reconstructAttackerNetProfit(
     profitRecipientAddress: recipient,
     quoteCurrency,
     quoteDecimals,
-    netSwapCashflowValue: netSwapCashflowValue.toString(),
+    netRecipientAssetDeltaValue: netRecipientAssetDeltaValue.toString(),
     gasCost: gasCost.toString(),
     builderPayments: builderPayments.toString(),
     netProfit: netProfit.toString(),
