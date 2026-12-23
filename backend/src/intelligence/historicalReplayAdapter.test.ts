@@ -23,11 +23,11 @@ function word(value: bigint): string {
   return `0x${value.toString(16).padStart(64, "0")}`;
 }
 
-function storageDiff(before: bigint, after: bigint) {
+function storageDiff(value: bigint) {
   return {
     [manager.toLowerCase()]: {
       storage: {
-        [word(slots.liquidity)]: word(before),
+        [word(slots.liquidity)]: word(value),
       },
     },
   };
@@ -42,8 +42,8 @@ function mockRpc(overrides: {
     {
       txHash: txHashes[0],
       result: {
-        pre: storageDiff(parentLiquidity, parentLiquidity),
-        post: storageDiff(parentLiquidity, replayedLiquidity),
+        pre: storageDiff(parentLiquidity),
+        post: storageDiff(replayedLiquidity),
       },
     },
     {
@@ -161,8 +161,8 @@ test("rejects storage diffs that do not continue from parent state", async () =>
     {
       txHash: txHashes[0],
       result: {
-        pre: storageDiff(parentLiquidity + 1n, parentLiquidity + 1n),
-        post: storageDiff(parentLiquidity + 1n, replayedLiquidity),
+        pre: storageDiff(parentLiquidity + 1n),
+        post: storageDiff(replayedLiquidity),
       },
     },
     { txHash: txHashes[1], result: { pre: {}, post: {} } },
